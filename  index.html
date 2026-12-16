@@ -1,0 +1,2346 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Tinh Hoa Bánh Mứt Cố Đô Huế — 3D Pop-up &amp; Live Camera AR</title>
+
+  <!-- Import map nạp Three.js qua CDN -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <!-- Phông chữ tiếng Việt cung đình & hiện đại -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --hue-burgundy: #58131e;
+      --hue-burgundy-dark: #350911;
+      --hue-gold: #d4af37;
+      --hue-gold-bright: #f4d675;
+      --hue-cream: #fbf6ec;
+      --hue-parchment: #f3ead7;
+      --hue-ink: #2b181b;
+      --hue-muted: #6c4f53;
+      --card-shadow: 0 18px 42px rgba(45, 10, 17, 0.16);
+      --radius-lg: 22px;
+      --radius-md: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+      color: var(--hue-ink);
+      background:
+        radial-gradient(circle at 12% 10%, rgba(212, 175, 55, 0.14), transparent 38%),
+        radial-gradient(circle at 88% 15%, rgba(88, 19, 30, 0.10), transparent 40%),
+        linear-gradient(180deg, var(--hue-cream) 0%, #f5ebd8 100%);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Thanh tiêu đề */
+    .topbar {
+      background: linear-gradient(135deg, var(--hue-burgundy-dark) 0%, var(--hue-burgundy) 100%);
+      color: var(--hue-cream);
+      padding: 14px 20px;
+      border-bottom: 2px solid var(--hue-gold);
+      box-shadow: 0 6px 20px rgba(40, 8, 14, 0.24);
+    }
+
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-seal {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      border: 1.5px solid var(--hue-gold);
+      background: radial-gradient(circle at 30% 30%, #7d1d2d, #3a0a12);
+      display: grid;
+      place-items: center;
+      font-family: "Playfair Display", serif;
+      font-weight: 700;
+      color: var(--hue-gold-bright);
+      font-size: 1.2rem;
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      font-family: "Playfair Display", serif;
+      font-size: clamp(1.1rem, 2.2vw, 1.5rem);
+      font-weight: 700;
+      color: var(--hue-gold-bright);
+    }
+
+    .brand p {
+      font-size: 0.82rem;
+      color: rgba(251, 246, 236, 0.85);
+      margin-top: 2px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(244, 214, 117, 0.45);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 0.8rem;
+      color: var(--hue-gold-bright);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--hue-gold);
+      box-shadow: 0 0 0 4px rgba(212, 175, 55, 0.22);
+      transition: background 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .status-dot.step-1 {
+      background: #4ade80;
+      box-shadow: 0 0 0 4px rgba(74, 222, 128, 0.24);
+    }
+
+    .status-dot.step-2 {
+      background: #fb923c;
+      box-shadow: 0 0 0 4px rgba(251, 146, 60, 0.24);
+    }
+
+    main {
+      width: 100%;
+      max-width: 1120px;
+      margin: 18px auto 26px;
+      padding: 0 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      flex: 1;
+    }
+
+    .stage-card {
+      position: relative;
+      background: linear-gradient(160deg, #fffdf8 0%, #f6ecd8 100%);
+      border: 1.5px solid rgba(212, 175, 55, 0.55);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--card-shadow);
+      overflow: hidden;
+    }
+
+    .stage-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 16px 20px 10px;
+      border-bottom: 1px dashed rgba(88, 19, 30, 0.14);
+      flex-wrap: wrap;
+    }
+
+    .box-badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--hue-burgundy);
+      background: rgba(212, 175, 55, 0.22);
+      border: 1px solid rgba(212, 175, 55, 0.55);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+
+    .stage-header h2 {
+      font-family: "Playfair Display", serif;
+      font-size: clamp(1.3rem, 2.5vw, 1.8rem);
+      color: var(--hue-burgundy);
+    }
+
+    .stage-subtitle {
+      font-size: 0.9rem;
+      color: var(--hue-muted);
+      margin-top: 4px;
+      max-width: 720px;
+      line-height: 1.45;
+    }
+
+    .viewer-wrap {
+      position: relative;
+      width: 100%;
+      height: min(58vh, 540px);
+      min-height: 360px;
+      background:
+        radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.96) 0%, rgba(242, 229, 204, 0.92) 70%, rgba(226, 204, 166, 0.95) 100%);
+      overflow: hidden;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    #three-stage {
+      width: 100%;
+      height: 100%;
+      min-height: 360px;
+      display: block;
+      cursor: grab;
+      touch-action: pan-y;
+    }
+
+    #three-stage.is-dragging {
+      cursor: grabbing;
+    }
+
+    #three-stage.is-hovering-box {
+      cursor: pointer;
+    }
+
+    /* Nhãn hướng dẫn 3 nhịp chạm */
+    .step-banner {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(53, 9, 17, 0.88);
+      backdrop-filter: blur(8px);
+      color: var(--hue-gold-bright);
+      border: 1px solid rgba(244, 214, 117, 0.55);
+      border-radius: 999px;
+      padding: 7px 16px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-align: center;
+      max-width: calc(100% - 24px);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+      pointer-events: none;
+      z-index: 6;
+    }
+
+    /* Hotspot giới thiệu di sản Huế bám theo mô hình 3D */
+    .hotspot-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .hotspot-anchor {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      will-change: left, top, opacity;
+    }
+
+    .hotspot-btn {
+      position: relative;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2.5px solid #fff8e7;
+      background: radial-gradient(circle at 35% 35%, var(--hue-gold-bright), var(--hue-burgundy));
+      box-shadow: 0 4px 14px rgba(53, 9, 17, 0.45);
+      cursor: pointer;
+      transition: transform 0.2s ease;
+    }
+
+    .hotspot-btn::after {
+      content: "";
+      position: absolute;
+      inset: -6px;
+      border-radius: 50%;
+      border: 2px solid rgba(212, 175, 55, 0.75);
+      animation: hotspotPulse 2s infinite ease-out;
+      pointer-events: none;
+    }
+
+    .hotspot-btn:hover {
+      transform: scale(1.12);
+    }
+
+    @keyframes hotspotPulse {
+      0% { transform: scale(0.85); opacity: 0.9; }
+      100% { transform: scale(1.55); opacity: 0; }
+    }
+
+    .hotspot-card {
+      position: absolute;
+      left: 36px;
+      top: -16px;
+      width: min(295px, 68vw);
+      background: rgba(53, 9, 17, 0.92);
+      backdrop-filter: blur(10px);
+      color: var(--hue-cream);
+      border: 1px solid rgba(244, 214, 117, 0.65);
+      border-radius: 14px;
+      padding: 12px 14px;
+      text-align: left;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+      pointer-events: auto;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .hotspot-card.hidden {
+      opacity: 0;
+      transform: translateY(6px);
+      pointer-events: none;
+    }
+
+    .hotspot-card-tag {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--hue-gold-bright);
+      font-weight: 700;
+      margin-bottom: 4px;
+      display: block;
+    }
+
+    .hotspot-card h3 {
+      font-family: "Playfair Display", serif;
+      font-size: 0.98rem;
+      color: #fff;
+      margin-bottom: 5px;
+    }
+
+    .hotspot-card p {
+      font-size: 0.78rem;
+      line-height: 1.45;
+      color: rgba(251, 246, 236, 0.9);
+    }
+
+    #ar-camera-video {
+      display: none;
+    }
+
+    /* Giao diện Live Camera Overlay toàn màn hình */
+    .ar-live-hud {
+      display: none;
+    }
+
+    body.is-ar-active {
+      overflow: hidden;
+      background: #000;
+    }
+
+    body.is-ar-active .topbar,
+    body.is-ar-active .stage-header,
+    body.is-ar-active .step-banner,
+    body.is-ar-active .hotspot-layer,
+    body.is-ar-active .action-bar,
+    body.is-ar-active .switcher-section,
+    body.is-ar-active footer {
+      display: none;
+    }
+
+    body.is-ar-active .stage-card {
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+      background: transparent;
+      overflow: visible;
+    }
+
+    body.is-ar-active .viewer-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      min-height: 100dvh;
+      background: transparent;
+      z-index: 900;
+    }
+
+    body.is-ar-active #ar-camera-video {
+      display: block;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    body.is-ar-active #three-stage {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      min-height: 100%;
+      z-index: 2;
+      touch-action: none;
+    }
+
+    body.is-ar-active .ar-live-hud {
+      position: fixed;
+      inset: 0;
+      z-index: 950;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(14px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom));
+      pointer-events: none;
+    }
+
+    .ar-hud-top-row {
+      width: 100%;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .ar-live-badge {
+      background: rgba(53, 9, 17, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: var(--hue-cream);
+      border: 1px solid rgba(244, 214, 117, 0.5);
+      border-radius: 14px;
+      padding: 8px 12px;
+      font-size: 0.76rem;
+      line-height: 1.35;
+      max-width: 62vw;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+    }
+
+    .ar-live-badge strong {
+      display: block;
+      color: var(--hue-gold-bright);
+      font-size: 0.82rem;
+    }
+
+    .btn-ar-exit {
+      pointer-events: auto;
+      background: rgba(53, 9, 17, 0.88);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: var(--hue-gold-bright);
+      border: 1.5px solid rgba(244, 214, 117, 0.75);
+      border-radius: 999px;
+      padding: 9px 15px;
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
+    }
+
+    .ar-hud-bottom {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .btn-ar-step {
+      pointer-events: auto;
+      width: min(100%, 460px);
+      min-height: 54px;
+      padding: 14px 20px;
+      border-radius: 999px;
+      border: 2px solid var(--hue-gold-bright);
+      background: linear-gradient(135deg, rgba(116, 24, 39, 0.94) 0%, rgba(53, 9, 17, 0.96) 100%);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: var(--hue-gold-bright);
+      font-family: inherit;
+      font-size: clamp(0.92rem, 3.6vw, 1.02rem);
+      font-weight: 700;
+      text-align: center;
+      line-height: 1.3;
+      cursor: pointer;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
+      transition: transform 0.16s ease, filter 0.16s ease;
+    }
+
+    .btn-ar-step:active {
+      transform: scale(0.98);
+    }
+
+    /* Thanh nút chức năng chính */
+    .action-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 14px 18px;
+      background: rgba(255, 251, 242, 0.92);
+      border: 1px solid rgba(212, 175, 55, 0.45);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 10px 26px rgba(45, 10, 17, 0.08);
+      flex-wrap: wrap;
+    }
+
+    .btn-primary-ar {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 22px;
+      border-radius: 999px;
+      border: 1.5px solid var(--hue-gold);
+      background: linear-gradient(135deg, #741827 0%, var(--hue-burgundy-dark) 100%);
+      color: var(--hue-gold-bright);
+      font-family: inherit;
+      font-size: 0.94rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(88, 19, 30, 0.28);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+    }
+
+    .btn-primary-ar:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.08);
+    }
+
+    .btn-primary-ar:disabled {
+      opacity: 0.72;
+      cursor: wait;
+      transform: none;
+    }
+
+    .btn-secondary-anim {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: 999px;
+      border: 1.5px solid var(--hue-burgundy);
+      background: #fff9ee;
+      color: var(--hue-burgundy);
+      font-family: inherit;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.18s ease, transform 0.18s ease;
+    }
+
+    .btn-secondary-anim:hover {
+      background: var(--hue-parchment);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary-anim.is-active {
+      background: rgba(212, 175, 55, 0.25);
+      border-color: #9e7814;
+    }
+
+    /* Toast thông báo AR */
+    .ar-notice {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      transform: translateX(-50%);
+      background: rgba(53, 9, 17, 0.95);
+      color: var(--hue-cream);
+      border: 1.5px solid var(--hue-gold);
+      border-radius: 14px;
+      padding: 12px 18px;
+      font-size: 0.83rem;
+      line-height: 1.45;
+      max-width: min(92vw, 540px);
+      text-align: center;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.34);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      z-index: 1200;
+    }
+
+    .ar-notice.show {
+      opacity: 1;
+    }
+
+    /* Bộ 4 nút chuyển đổi 4 hộp bánh bên dưới */
+    .switcher-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .switcher-label {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--hue-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding-left: 4px;
+    }
+
+    .box-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .box-btn {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      border: 1.5px solid rgba(88, 19, 30, 0.16);
+      background: rgba(255, 253, 248, 0.94);
+      color: var(--hue-ink);
+      text-align: left;
+      cursor: pointer;
+      font-family: inherit;
+      box-shadow: 0 6px 16px rgba(45, 10, 17, 0.06);
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+    }
+
+    .box-btn:hover {
+      transform: translateY(-2px);
+      border-color: var(--hue-gold);
+      box-shadow: 0 10px 22px rgba(45, 10, 17, 0.12);
+    }
+
+    .box-btn.active {
+      background: linear-gradient(145deg, var(--hue-burgundy) 0%, var(--hue-burgundy-dark) 100%);
+      color: var(--hue-cream);
+      border-color: var(--hue-gold);
+      box-shadow: 0 12px 26px rgba(53, 9, 17, 0.25);
+    }
+
+    .box-btn-head {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .box-num {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(212, 175, 55, 0.2);
+      color: var(--hue-burgundy);
+    }
+
+    .box-btn.active .box-num {
+      background: rgba(244, 214, 117, 0.2);
+      color: var(--hue-gold-bright);
+    }
+
+    .box-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.65);
+    }
+
+    .box-name {
+      font-family: "Playfair Display", serif;
+      font-size: 1.04rem;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+
+    .box-origin {
+      font-size: 0.78rem;
+      color: var(--hue-muted);
+      line-height: 1.35;
+    }
+
+    .box-btn.active .box-origin {
+      color: rgba(251, 246, 236, 0.82);
+    }
+
+    footer {
+      text-align: center;
+      padding: 10px 16px 20px;
+      font-size: 0.78rem;
+      color: var(--hue-muted);
+    }
+
+    @media (max-width: 860px) {
+      .box-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .hotspot-card {
+        left: -115px;
+        top: 36px;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .viewer-wrap {
+        height: 48vh;
+        min-height: 310px;
+      }
+      .action-bar button {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-seal" aria-hidden="true">Huế</div>
+        <div>
+          <h1>Tinh Hoa Bánh Mứt Cố Đô Huế</h1>
+          <p>Hộp Quà Pop-up 3D Chi Tiết &amp; Trải Nghiệm Camera Đời Thực AR</p>
+        </div>
+      </div>
+      <div class="status-pill" id="anim-status-pill">
+        <span class="status-dot" id="anim-status-dot"></span>
+        <span id="anim-status-text">Bước 0/3 • Nắp hộp đóng kín</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage-card" aria-label="Trình xem hộp quà Pop-up 3D">
+      <div class="stage-header">
+        <div>
+          <span class="box-badge" id="box-badge">Hộp Quà 01 / 04 • Chùa Thiên Mụ</span>
+          <h2 id="box-title">Mứt Gừng Tuần</h2>
+          <p class="stage-subtitle" id="box-desc">
+            Mở hộp hiện ra Tháp Phước Duyên 7 tầng Chùa Thiên Mụ cùng mây trôi, gập lớp pop-up để lộ khay giấy nến đầy ắp lát mứt gừng Tuần vàng óng phủ đường trắng.
+          </p>
+        </div>
+      </div>
+
+      <div class="viewer-wrap" id="viewer-wrap">
+        <video id="ar-camera-video" autoplay playsinline muted></video>
+        <div class="step-banner" id="step-banner">👆 Chạm vào hộp mở quà (1/3)</div>
+        <div id="three-stage"></div>
+
+        <!-- 1 điểm chạm thông tin (Hotspot) giới thiệu di sản Huế -->
+        <div class="hotspot-layer">
+          <div class="hotspot-anchor" id="hotspot-anchor">
+            <button
+              type="button"
+              class="hotspot-btn"
+              id="heritage-hotspot"
+              aria-label="Điểm chạm thông tin di sản Huế">
+              <div class="hotspot-card hidden" id="hotspot-card">
+                <span class="hotspot-card-tag">✦ Điểm chạm Di sản Cố Đô</span>
+                <h3 id="hotspot-title">Chùa Thiên Mụ &amp; Làng Gừng Tuần</h3>
+                <p id="hotspot-body">
+                  Tháp Phước Duyên 7 tầng bên dòng Hương là biểu tượng linh thiêng đất Huế, hòa quyện cùng vị mứt gừng Tuần ấm nồng tiến Vua.
+                </p>
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Giao diện điều khiển 1:1 trên màn hình Live Camera Overlay -->
+    <div class="ar-live-hud" id="ar-live-hud">
+      <div class="ar-hud-top-row">
+        <div class="ar-live-badge">
+          <strong id="ar-live-box-name">Mứt Gừng Tuần • Chùa Thiên Mụ</strong>
+          <span>Vuốt 1 ngón xoay 360° • 2 ngón chụm/mở để phóng to/thu nhỏ</span>
+        </div>
+        <button type="button" class="btn-ar-exit" id="btn-ar-exit">✕ Thoát camera AR</button>
+      </div>
+
+      <div class="ar-hud-bottom">
+        <button type="button" class="btn-ar-step" id="btn-ar-step">
+          🎁 Bước 1/3: Mở nắp &amp; Dựng Pop-up di sản
+        </button>
+      </div>
+    </div>
+
+    <div class="action-bar" id="action-bar">
+      <button type="button" class="btn-primary-ar" id="btn-ar">
+        📷 Đặt hộp bánh ra đời thật (AR)
+      </button>
+
+      <button type="button" class="btn-secondary-anim" id="btn-toggle-anim">
+        Mở / Đóng nắp Pop-up
+      </button>
+    </div>
+
+    <!-- 4 nút chuyển đổi giữa 4 hộp bánh bên dưới -->
+    <section class="switcher-section" id="switcher-section" aria-label="Chuyển đổi 4 hộp bánh mứt Huế">
+      <div class="switcher-label">Chọn hộp đặc sản Cố Đô để khám phá (4 hộp)</div>
+      <div class="box-grid" id="box-grid">
+        <button type="button" class="box-btn active" data-index="0">
+          <div class="box-btn-head">
+            <span class="box-num">Hộp 01</span>
+            <span class="box-swatch" style="background: #d97706;"></span>
+          </div>
+          <span class="box-name">Mứt Gừng Tuần</span>
+          <span class="box-origin">Tháp Thiên Mụ &amp; mứt gừng phủ đường</span>
+        </button>
+
+        <button type="button" class="box-btn" data-index="1">
+          <div class="box-btn-head">
+            <span class="box-num">Hộp 02</span>
+            <span class="box-swatch" style="background: #1d4ed8;"></span>
+          </div>
+          <span class="box-name">Bánh In Ngũ Sắc</span>
+          <span class="box-origin">Cổng Ngọ Môn pháp lam &amp; bánh 5 màu</span>
+        </button>
+
+        <button type="button" class="box-btn" data-index="2">
+          <div class="box-btn-head">
+            <span class="box-num">Hộp 03</span>
+            <span class="box-swatch" style="background: #b45309;"></span>
+          </div>
+          <span class="box-name">Mè Xửng Huế</span>
+          <span class="box-origin">Sân khấu Nhã nhạc &amp; mè xửng hạt mè</span>
+        </button>
+
+        <button type="button" class="box-btn" data-index="3">
+          <div class="box-btn-head">
+            <span class="box-num">Hộp 04</span>
+            <span class="box-swatch" style="background: #0f766e;"></span>
+          </div>
+          <span class="box-name">Mứt Sen Tịnh Tâm</span>
+          <span class="box-origin">Hồ Tịnh Tâm, sen hồng &amp; khay hạt sen</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Mẹo: Chạm 3 nhịp liên tiếp lên hộp (hoặc bấm nút) để Mở nắp dựng Pop-up → Gập Pop-up xem bánh mứt bên trong → Đóng hộp • Kéo để xoay 360°.
+  </footer>
+
+  <div class="ar-notice" id="ar-notice" role="status" aria-live="polite"></div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    const HUE_BOXES = [
+      {
+        id: "thien-mu",
+        badge: "Hộp Quà 01 / 04 • Chùa Thiên Mụ",
+        title: "Mứt Gừng Tuần",
+        subtitleLid: "Mứt Gừng Tuần • Chùa Thiên Mụ",
+        desc: "Mở hộp hiện ra Tháp Phước Duyên 7 tầng Chùa Thiên Mụ cùng mây trôi, gập lớp pop-up để lộ khay giấy nến đầy ắp lát mứt gừng Tuần vàng óng phủ đường trắng.",
+        lacquerHex: 0x6b0f1c,
+        innerPaperHex: 0xf6ebd2,
+        hotspotTitle: "Chùa Thiên Mụ & Làng Gừng Tuần",
+        hotspotBody: "Tháp Phước Duyên 7 tầng bên dòng Hương là biểu tượng linh thiêng đất Huế, hòa quyện cùng vị mứt gừng Tuần ấm nồng tiến Vua."
+      },
+      {
+        id: "ngo-mon",
+        badge: "Hộp Quà 02 / 04 • Cổng Ngọ Môn",
+        title: "Bánh In Ngũ Sắc",
+        subtitleLid: "Bánh In Ngũ Sắc • Cổng Ngọ Môn",
+        desc: "Mở hộp hiện ra Cổng Ngọ Môn 3 cửa & Lầu Ngũ Phụng phối màu men pháp lam Huế, gập lớp pop-up để lộ những thỏi bánh in bọc giấy ngũ sắc xếp ngay ngắn.",
+        lacquerHex: 0x761120,
+        innerPaperHex: 0xf7eed8,
+        hotspotTitle: "Ngọ Môn Pháp Lam & Bánh In Ngũ Sắc",
+        hotspotBody: "Cổng Ngọ Môn với nghệ thuật men pháp lam xanh ngọc - vàng hoàng cung, gắn liền bánh in ngũ hành đỏ, vàng, xanh, cam, tím."
+      },
+      {
+        id: "nha-nhac",
+        badge: "Hộp Quà 03 / 04 • Nhã Nhạc Cung Đình",
+        title: "Mè Xửng Huế",
+        subtitleLid: "Mè Xửng Huế • Nhã Nhạc Cung Đình",
+        desc: "Mở hộp hiện ra Sân khấu Nhã nhạc Cung đình với trống đại cổ, khánh vàng và cờ lễ, gập lớp pop-up để lộ các miếng mè xửng vàng hổ phách phủ đầy hạt mè trắng rang.",
+        lacquerHex: 0x570d1b,
+        innerPaperHex: 0xf3e2c2,
+        hotspotTitle: "Nhã Nhạc Cung Đình & Hương Vị Bao Vinh",
+        hotspotBody: "Âm vang trống đại cổ và khánh vàng Nhã nhạc cung đình đồng hành cùng thức quà mè xửng dẻo thơm mạch nha, mè trắng rang."
+      },
+      {
+        id: "tinh-tam",
+        badge: "Hộp Quà 04 / 04 • Hồ Tịnh Tâm",
+        title: "Mứt Sen Tịnh Tâm",
+        subtitleLid: "Mứt Sen Tịnh Tâm • Hồ Tịnh Tâm",
+        desc: "Mở hộp hiện ra mặt hồ Tịnh Tâm gợn sóng, hoa sen hồng nở rộ và nhà Thủy Tạ, gập lớp pop-up để lộ khay chia ô chứa đầy hạt sen trắng ngà căng tròn.",
+        lacquerHex: 0x5e1022,
+        innerPaperHex: 0xf0f4ec,
+        hotspotTitle: "Hồ Tịnh Tâm & Bát Trân Tiến Vua",
+        hotspotBody: "Hồ Tịnh Tâm xưa là ngự uyển triều Nguyễn; hạt sen trắng nơi đây căng tròn, nấu mau bở, được sên thành thức mứt quý tiến Vua."
+      }
+    ];
+
+    const STEP_TEXTS = [
+      "👆 Chạm vào hộp mở quà (1/3)",
+      "👆 Chạm lần nữa xem bánh bên trong (2/3)",
+      "👆 Chạm lần nữa để đóng hộp (3/3)"
+    ];
+
+    const STATUS_PILL_TEXTS = [
+      "Bước 0/3 • Nắp hộp đóng kín",
+      "Bước 1/3 • Mở 110° dựng Pop-up di sản",
+      "Bước 2/3 • Đã gập Pop-up lộ khay bánh mứt"
+    ];
+
+    const AR_STEP_BTN_TEXTS = [
+      "🎁 Bước 1/3: Mở nắp & Dựng Pop-up di sản",
+      "🥮 Bước 2/3: Gập Pop-up & Xem bánh bên trong",
+      "🔒 Bước 3/3: Đóng hộp quà"
+    ];
+
+    // DOM References
+    const stageEl = document.getElementById("three-stage");
+    const arCameraVideo = document.getElementById("ar-camera-video");
+    const boxBadge = document.getElementById("box-badge");
+    const boxTitle = document.getElementById("box-title");
+    const boxDesc = document.getElementById("box-desc");
+    const stepBanner = document.getElementById("step-banner");
+    const arLiveBoxName = document.getElementById("ar-live-box-name");
+    const hotspotAnchor = document.getElementById("hotspot-anchor");
+    const hotspotBtn = document.getElementById("heritage-hotspot");
+    const hotspotCard = document.getElementById("hotspot-card");
+    const hotspotTitle = document.getElementById("hotspot-title");
+    const hotspotBody = document.getElementById("hotspot-body");
+    const btnAR = document.getElementById("btn-ar");
+    const btnArExit = document.getElementById("btn-ar-exit");
+    const btnArStep = document.getElementById("btn-ar-step");
+    const btnToggleAnim = document.getElementById("btn-toggle-anim");
+    const statusDot = document.getElementById("anim-status-dot");
+    const statusText = document.getElementById("anim-status-text");
+    const arNotice = document.getElementById("ar-notice");
+    const boxButtons = document.querySelectorAll(".box-btn");
+
+    let noticeTimer = null;
+    function showNotice(message, duration = 5200) {
+      arNotice.textContent = message;
+      arNotice.classList.add("show");
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => {
+        arNotice.classList.remove("show");
+      }, duration);
+    }
+
+    // --- Khởi tạo Three.js (nền alpha trong suốt để đè lên camera sau) ---
+    const scene = new THREE.Scene();
+
+    const initWidth = Math.max(stageEl.clientWidth, 320);
+    const initHeight = Math.max(stageEl.clientHeight, 360);
+
+    const camera = new THREE.PerspectiveCamera(
+      40,
+      initWidth / initHeight,
+      0.05,
+      100
+    );
+    camera.position.set(3.25, 2.85, 4.4);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setClearColor(0x000000, 0);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(initWidth, initHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    stageEl.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.065;
+    controls.enablePan = false;
+    controls.target.set(0, 0.45, 0);
+    controls.minDistance = 2.4;
+    controls.maxDistance = 8.5;
+    controls.maxPolarAngle = Math.PI * 0.48;
+    controls.minPolarAngle = 0.14;
+
+    // Ánh sáng đầy đủ (AmbientLight + HemisphereLight + DirectionalLight) để nổi bật hộp sơn mài đỏ đô viền vàng kim
+    const ambientLight = new THREE.AmbientLight(0xfff5e4, 0.85);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xfff9ea, 0x5c362c, 0.9);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff5de, 2.2);
+    keyLight.position.set(3.8, 6.4, 4.2);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 16;
+    const shadowBound = 3.2;
+    keyLight.shadow.camera.left = -shadowBound;
+    keyLight.shadow.camera.right = shadowBound;
+    keyLight.shadow.camera.top = shadowBound;
+    keyLight.shadow.camera.bottom = -shadowBound;
+    keyLight.shadow.bias = -0.0008;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0xf6d379, 0.85);
+    rimLight.position.set(-4.0, 3.2, -3.6);
+    scene.add(rimLight);
+
+    const innerGlow = new THREE.PointLight(0xffe7ab, 0, 4.5);
+    innerGlow.position.set(0, 1.35, 0.25);
+    scene.add(innerGlow);
+
+    // Mặt bàn nhận bóng đổ mềm
+    const floorPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 14),
+      new THREE.ShadowMaterial({ opacity: 0.24 })
+    );
+    floorPlane.rotation.x = -Math.PI / 2;
+    floorPlane.receiveShadow = true;
+    scene.add(floorPlane);
+
+    // --- Bộ vật liệu sơn mài, ánh kim, men pháp lam & thực phẩm ---
+    const lacquerMat = new THREE.MeshPhysicalMaterial({
+      color: HUE_BOXES[0].lacquerHex,
+      roughness: 0.18,
+      metalness: 0.12,
+      clearcoat: 0.94,
+      clearcoatRoughness: 0.12
+    });
+
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xe0b946,
+      metalness: 0.88,
+      roughness: 0.22
+    });
+
+    const innerPaperMat = new THREE.MeshStandardMaterial({
+      color: HUE_BOXES[0].innerPaperHex,
+      roughness: 0.85,
+      metalness: 0.03
+    });
+
+    const parchmentMat = new THREE.MeshStandardMaterial({
+      color: 0xfbf4e4,
+      roughness: 0.9,
+      metalness: 0.02,
+      side: THREE.DoubleSide
+    });
+
+    const terracottaMat = new THREE.MeshStandardMaterial({
+      color: 0x9b2828,
+      roughness: 0.56,
+      metalness: 0.06
+    });
+
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: 0xdccbb2,
+      roughness: 0.72,
+      metalness: 0.04
+    });
+
+    const phapLamBlueMat = new THREE.MeshPhysicalMaterial({
+      color: 0x164e8c,
+      roughness: 0.22,
+      metalness: 0.12,
+      clearcoat: 0.85
+    });
+
+    const phapLamTurquoiseMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0e8b82,
+      roughness: 0.24,
+      metalness: 0.1,
+      clearcoat: 0.82
+    });
+
+    const roofGoldMat = new THREE.MeshStandardMaterial({
+      color: 0xd19c28,
+      roughness: 0.3,
+      metalness: 0.58
+    });
+
+    const cloudMat = new THREE.MeshStandardMaterial({
+      color: 0xfff8eb,
+      roughness: 0.75,
+      metalness: 0.04
+    });
+
+    const waterMat = new THREE.MeshPhysicalMaterial({
+      color: 0x1b8b82,
+      roughness: 0.14,
+      metalness: 0.08,
+      clearcoat: 0.9,
+      transparent: true,
+      opacity: 0.9
+    });
+
+    const lotusPinkMat = new THREE.MeshStandardMaterial({
+      color: 0xe87595,
+      roughness: 0.45,
+      metalness: 0.05
+    });
+
+    const lotusLeafMat = new THREE.MeshStandardMaterial({
+      color: 0x2f7d52,
+      roughness: 0.55,
+      metalness: 0.04
+    });
+
+    // --- Vẽ hoa văn cung đình & tên món bánh trên nắp hộp ---
+    const lidCanvas = document.createElement("canvas");
+    lidCanvas.width = 1024;
+    lidCanvas.height = 680;
+    const lidCtx = lidCanvas.getContext("2d");
+    const lidTopTexture = new THREE.CanvasTexture(lidCanvas);
+    lidTopTexture.colorSpace = THREE.SRGBColorSpace;
+    lidTopTexture.anisotropy = 8;
+
+    const lidTopMat = new THREE.MeshPhysicalMaterial({
+      map: lidTopTexture,
+      roughness: 0.2,
+      metalness: 0.14,
+      clearcoat: 0.92
+    });
+
+    function paintLidTexture(boxInfo) {
+      const w = lidCanvas.width;
+      const h = lidCanvas.height;
+      const hexStr = "#" + boxInfo.lacquerHex.toString(16).padStart(6, "0");
+
+      const grad = lidCtx.createRadialGradient(w * 0.5, h * 0.48, 40, w * 0.5, h * 0.5, w * 0.66);
+      grad.addColorStop(0, "#8c1729");
+      grad.addColorStop(0.58, hexStr);
+      grad.addColorStop(1, "#2f060c");
+      lidCtx.fillStyle = grad;
+      lidCtx.fillRect(0, 0, w, h);
+
+      // Hoa văn cung đình dạng vòng triện & mây chìm
+      lidCtx.strokeStyle = "rgba(244, 214, 117, 0.12)";
+      lidCtx.lineWidth = 2.5;
+      for (let r = 130; r <= 310; r += 60) {
+        lidCtx.beginPath();
+        lidCtx.arc(w / 2, h / 2, r, 0, Math.PI * 2);
+        lidCtx.stroke();
+      }
+
+      // Khung viền kép vàng kim
+      lidCtx.strokeStyle = "#e6c35c";
+      lidCtx.lineWidth = 11;
+      lidCtx.strokeRect(28, 28, w - 56, h - 56);
+
+      lidCtx.strokeStyle = "rgba(244, 214, 117, 0.62)";
+      lidCtx.lineWidth = 3;
+      lidCtx.strokeRect(46, 46, w - 92, h - 92);
+
+      // Họa tiết chữ Thọ góc
+      const corners = [
+        [62, 62, 1, 1],
+        [w - 62, 62, -1, 1],
+        [62, h - 62, 1, -1],
+        [w - 62, h - 62, -1, -1]
+      ];
+      lidCtx.strokeStyle = "#e8c866";
+      lidCtx.lineWidth = 4;
+      corners.forEach(([cx, cy, sx, sy]) => {
+        lidCtx.beginPath();
+        lidCtx.moveTo(cx, cy + 48 * sy);
+        lidCtx.lineTo(cx, cy);
+        lidCtx.lineTo(cx + 48 * sx, cy);
+        lidCtx.stroke();
+
+        lidCtx.beginPath();
+        lidCtx.strokeRect(cx + 12 * sx, cy + 12 * sy, 18 * sx, 18 * sy);
+      });
+
+      // Ấn triện Cố Đô
+      lidCtx.strokeStyle = "rgba(244, 214, 117, 0.85)";
+      lidCtx.lineWidth = 3;
+      lidCtx.beginPath();
+      lidCtx.arc(w / 2, 146, 40, 0, Math.PI * 2);
+      lidCtx.stroke();
+
+      lidCtx.fillStyle = "#f4d675";
+      lidCtx.font = "700 22px 'Playfair Display', Georgia, serif";
+      lidCtx.textAlign = "center";
+      lidCtx.textBaseline = "middle";
+      lidCtx.fillText("CỐ ĐÔ", w / 2, 146);
+
+      // Chữ vàng kim "BÁNH MỨT HUẾ"
+      const goldGrad = lidCtx.createLinearGradient(w * 0.2, 260, w * 0.8, 360);
+      goldGrad.addColorStop(0, "#d4a635");
+      goldGrad.addColorStop(0.5, "#fff1ad");
+      goldGrad.addColorStop(1, "#c89628");
+
+      lidCtx.shadowColor = "rgba(0, 0, 0, 0.45)";
+      lidCtx.shadowBlur = 12;
+      lidCtx.shadowOffsetY = 4;
+      lidCtx.fillStyle = goldGrad;
+      lidCtx.font = "700 84px 'Playfair Display', Georgia, serif";
+      lidCtx.fillText("BÁNH MỨT HUẾ", w / 2, 306);
+
+      lidCtx.shadowBlur = 0;
+      lidCtx.shadowOffsetY = 0;
+      lidCtx.strokeStyle = "#e6c35c";
+      lidCtx.lineWidth = 3;
+      lidCtx.beginPath();
+      lidCtx.moveTo(w * 0.26, 386);
+      lidCtx.lineTo(w * 0.74, 386);
+      lidCtx.stroke();
+
+      // Tên từng món bánh
+      lidCtx.fillStyle = "#fbf0cf";
+      lidCtx.font = "700 36px 'Be Vietnam Pro', sans-serif";
+      lidCtx.fillText(boxInfo.subtitleLid, w / 2, 456);
+
+      lidCtx.fillStyle = "rgba(244, 214, 117, 0.88)";
+      lidCtx.font = "500 21px 'Be Vietnam Pro', sans-serif";
+      lidCtx.fillText("NGỰ PHẨM DI SẢN KINH KỲ", w / 2, 542);
+
+      lidTopTexture.needsUpdate = true;
+    }
+
+    // --- Dựng cấu trúc Hộp chữ nhật sơn mài ---
+    const boxRootGroup = new THREE.Group();
+    scene.add(boxRootGroup);
+
+    const BOX_W = 3.4;
+    const BOX_D = 2.3;
+    const BASE_H = 0.62;
+    const WALL_T = 0.12;
+
+    const baseGroup = new THREE.Group();
+    boxRootGroup.add(baseGroup);
+
+    const bottomPlate = new THREE.Mesh(new THREE.BoxGeometry(BOX_W, 0.1, BOX_D), lacquerMat);
+    bottomPlate.position.y = 0.05;
+    bottomPlate.castShadow = true;
+    bottomPlate.receiveShadow = true;
+    baseGroup.add(bottomPlate);
+
+    const innerFloor = new THREE.Mesh(
+      new THREE.BoxGeometry(BOX_W - WALL_T * 2, 0.025, BOX_D - WALL_T * 2),
+      innerPaperMat
+    );
+    innerFloor.position.y = 0.11;
+    innerFloor.receiveShadow = true;
+    baseGroup.add(innerFloor);
+
+    const frontWall = new THREE.Mesh(new THREE.BoxGeometry(BOX_W, BASE_H, WALL_T), lacquerMat);
+    frontWall.position.set(0, BASE_H / 2, BOX_D / 2 - WALL_T / 2);
+    frontWall.castShadow = true;
+    frontWall.receiveShadow = true;
+    baseGroup.add(frontWall);
+
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(BOX_W, BASE_H, WALL_T), lacquerMat);
+    backWall.position.set(0, BASE_H / 2, -BOX_D / 2 + WALL_T / 2);
+    backWall.castShadow = true;
+    backWall.receiveShadow = true;
+    baseGroup.add(backWall);
+
+    const leftWall = new THREE.Mesh(
+      new THREE.BoxGeometry(WALL_T, BASE_H, BOX_D - WALL_T * 2),
+      lacquerMat
+    );
+    leftWall.position.set(-BOX_W / 2 + WALL_T / 2, BASE_H / 2, 0);
+    leftWall.castShadow = true;
+    leftWall.receiveShadow = true;
+    baseGroup.add(leftWall);
+
+    const rightWall = new THREE.Mesh(
+      new THREE.BoxGeometry(WALL_T, BASE_H, BOX_D - WALL_T * 2),
+      lacquerMat
+    );
+    rightWall.position.set(BOX_W / 2 - WALL_T / 2, BASE_H / 2, 0);
+    rightWall.castShadow = true;
+    rightWall.receiveShadow = true;
+    baseGroup.add(rightWall);
+
+    function addGoldRim(parent, w, d, yPos, thickness = 0.032) {
+      const f = new THREE.Mesh(new THREE.BoxGeometry(w + thickness, thickness, thickness), goldMat);
+      f.position.set(0, yPos, d / 2);
+      const b = f.clone();
+      b.position.set(0, yPos, -d / 2);
+      const l = new THREE.Mesh(new THREE.BoxGeometry(thickness, thickness, d + thickness), goldMat);
+      l.position.set(-w / 2, yPos, 0);
+      const r = l.clone();
+      r.position.set(w / 2, yPos, 0);
+      parent.add(f, b, l, r);
+    }
+
+    addGoldRim(baseGroup, BOX_W + 0.01, BOX_D + 0.01, BASE_H - 0.015, 0.034);
+    addGoldRim(baseGroup, BOX_W + 0.01, BOX_D + 0.01, 0.025, 0.03);
+
+    // Nắp hộp xoay quanh bản lề cạnh sau (0° -> -110°)
+    const lidPivot = new THREE.Group();
+    lidPivot.position.set(0, BASE_H, -BOX_D / 2);
+    boxRootGroup.add(lidPivot);
+
+    const LID_W = BOX_W + 0.08;
+    const LID_D = BOX_D + 0.08;
+    const LID_H = 0.14;
+
+    const lidMaterials = [
+      lacquerMat,
+      lacquerMat,
+      lidTopMat,
+      innerPaperMat,
+      lacquerMat,
+      lacquerMat
+    ];
+
+    const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(LID_W, LID_H, LID_D), lidMaterials);
+    lidMesh.position.set(0, LID_H / 2, LID_D / 2 - 0.04);
+    lidMesh.castShadow = true;
+    lidMesh.receiveShadow = true;
+    lidPivot.add(lidMesh);
+
+    const lidRimGroup = new THREE.Group();
+    lidRimGroup.position.set(0, 0, LID_D / 2 - 0.04);
+    addGoldRim(lidRimGroup, LID_W + 0.01, LID_D + 0.01, LID_H - 0.01, 0.034);
+    addGoldRim(lidRimGroup, LID_W + 0.01, LID_D + 0.01, 0.01, 0.028);
+    lidPivot.add(lidRimGroup);
+
+    const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.12, 0.06), goldMat);
+    clasp.position.set(0, 0.04, LID_D - 0.02);
+    lidPivot.add(clasp);
+
+    // =========================================================================
+    // LỚP BÁNH MỨT BÊN TRONG LÒNG HỘP (Nằm dưới lớp Pop-up, từ y = 0.12 -> 0.34)
+    // =========================================================================
+    const trayRoot = new THREE.Group();
+    trayRoot.position.set(0, 0.125, 0);
+    baseGroup.add(trayRoot);
+
+    // 1) Khay Mứt Gừng Tuần: Khay giấy nến chứa lát mứt gừng vàng óng phủ đường trắng
+    function createMutGungTray() {
+      const tray = new THREE.Group();
+
+      // Khay giấy nến xếp nếp
+      const paperBase = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.03, 1.82), parchmentMat);
+      paperBase.position.y = 0.015;
+      paperBase.receiveShadow = true;
+      tray.add(paperBase);
+
+      // Viền giấy nến hơi xòe
+      const wallF = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.11, 0.02), parchmentMat);
+      wallF.position.set(0, 0.06, 0.92);
+      wallF.rotation.x = 0.18;
+      const wallB = wallF.clone();
+      wallB.position.set(0, 0.06, -0.92);
+      wallB.rotation.x = -0.18;
+      const wallL = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.11, 1.86), parchmentMat);
+      wallL.position.set(-1.44, 0.06, 0);
+      wallL.rotation.z = -0.18;
+      const wallR = wallL.clone();
+      wallR.position.set(1.44, 0.06, 0);
+      wallR.rotation.z = 0.18;
+      tray.add(wallF, wallB, wallL, wallR);
+
+      const gingerMat = new THREE.MeshPhysicalMaterial({
+        color: 0xe6a119,
+        roughness: 0.35,
+        metalness: 0.04,
+        clearcoat: 0.45
+      });
+      const sugarMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.82,
+        metalness: 0.05
+      });
+
+      // Xếp 15 lát mứt gừng vàng óng phủ tinh thể đường trắng
+      const cols = 5;
+      const rows = 3;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const slice = new THREE.Group();
+          const gx = -1.02 + c * 0.51 + ((r % 2) * 0.08 - 0.04);
+          const gz = -0.52 + r * 0.52;
+
+          const body = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.32), gingerMat);
+          body.scale.set(1, 1, 0.88);
+          body.castShadow = true;
+          slice.add(body);
+
+          // Các hạt đường trắng phủ trên mặt lát mứt
+          for (let s = 0; s < 10; s++) {
+            const speck = new THREE.Mesh(new THREE.DodecahedronGeometry(0.017, 0), sugarMat);
+            speck.position.set(
+              ((s * 37) % 100 - 50) * 0.0032,
+              0.026,
+              ((s * 61) % 100 - 50) * 0.0024
+            );
+            slice.add(speck);
+          }
+
+          slice.position.set(gx, 0.055 + ((r + c) % 2) * 0.018, gz);
+          slice.rotation.set(
+            ((r % 2) - 0.5) * 0.12,
+            (c * 0.45 + r * 0.7) % Math.PI,
+            ((c % 2) - 0.5) * 0.08
+          );
+          tray.add(slice);
+        }
+      }
+      return tray;
+    }
+
+    // 2) Khay Bánh In Ngũ Sắc: Thỏi bánh in bọc giấy ngũ sắc (đỏ, vàng, xanh, cam, tím)
+    function createBanhInTray() {
+      const tray = new THREE.Group();
+
+      const innerTray = new THREE.Mesh(new THREE.BoxGeometry(2.88, 0.03, 1.84), goldMat);
+      innerTray.position.y = 0.015;
+      tray.add(innerTray);
+
+      const fiveColors = [
+        0xc81e2b, // Đỏ
+        0xeab308, // Vàng
+        0x0d9488, // Xanh ngọc
+        0xea580c, // Cam
+        0x7e22ce  // Tím
+      ];
+
+      // 2 hàng x 5 thỏi bánh in bọc giấy ngũ sắc xếp ngay ngắn
+      for (let row = 0; row < 2; row++) {
+        for (let col = 0; col < 5; col++) {
+          const barGroup = new THREE.Group();
+          const wrapMat = new THREE.MeshPhysicalMaterial({
+            color: fiveColors[col],
+            roughness: 0.34,
+            metalness: 0.1,
+            clearcoat: 0.4
+          });
+
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.72), wrapMat);
+          bar.castShadow = true;
+          bar.receiveShadow = true;
+          barGroup.add(bar);
+
+          // Đai giấy vàng kim in chữ Thọ chính giữa mỗi thỏi bánh
+          const belt = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.146, 0.18), goldMat);
+          barGroup.add(belt);
+
+          // Mặt dấu tròn đỏ nổi trên đai vàng
+          const seal = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.065, 0.065, 0.012, 16),
+            terracottaMat
+          );
+          seal.position.y = 0.078;
+          barGroup.add(seal);
+
+          barGroup.position.set(-1.08 + col * 0.54, 0.1, -0.44 + row * 0.88);
+          tray.add(barGroup);
+        }
+      }
+      return tray;
+    }
+
+    // 3) Khay Mè Xửng Huế: Miếng mè xửng vàng hổ phách phủ đầy hạt mè trắng rang
+    function createMeXungTray() {
+      const tray = new THREE.Group();
+
+      const liner = new THREE.Mesh(new THREE.BoxGeometry(2.88, 0.025, 1.84), parchmentMat);
+      liner.position.y = 0.012;
+      tray.add(liner);
+
+      const amberMat = new THREE.MeshPhysicalMaterial({
+        color: 0xc97014,
+        roughness: 0.22,
+        metalness: 0.05,
+        clearcoat: 0.85,
+        transmission: 0.15
+      });
+      const sesameMat = new THREE.MeshStandardMaterial({
+        color: 0xfbf4df,
+        roughness: 0.65
+      });
+      const peanutMat = new THREE.MeshStandardMaterial({
+        color: 0xe6be8a,
+        roughness: 0.7
+      });
+
+      // 3 hàng x 4 miếng mè xửng vàng hổ phách xếp hơi gối lên nhau
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 4; c++) {
+          const piece = new THREE.Group();
+          const candy = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.09, 0.46), amberMat);
+          candy.castShadow = true;
+          piece.add(candy);
+
+          // Rắc nhiều hạt mè trắng rang & đậu phộng trên bề mặt
+          for (let s = 0; s < 22; s++) {
+            const isPeanut = s % 7 === 0;
+            const seed = new THREE.Mesh(
+              new THREE.SphereGeometry(isPeanut ? 0.024 : 0.013, 6, 6),
+              isPeanut ? peanutMat : sesameMat
+            );
+            seed.scale.set(1.5, 0.65, 0.9);
+            const sx = (((s * 43 + c * 19) % 100) - 50) * 0.0048;
+            const sz = (((s * 71 + r * 29) % 100) - 50) * 0.0038;
+            seed.position.set(sx, 0.048, sz);
+            seed.rotation.y = s * 0.8;
+            piece.add(seed);
+          }
+
+          piece.position.set(-0.98 + c * 0.65, 0.072 + ((r + c) % 2) * 0.012, -0.54 + r * 0.54);
+          piece.rotation.y = ((r + c) % 3 - 1) * 0.06;
+          tray.add(piece);
+        }
+      }
+      return tray;
+    }
+
+    // 4) Khay Mứt Sen Tịnh Tâm: Khay chia ô chứa các hạt sen trắng ngà căng tròn
+    function createMutSenTray() {
+      const tray = new THREE.Group();
+
+      // Khay chia 6 ô (2 x 3) bằng vách đỏ đô viền vàng
+      const trayFloor = new THREE.Mesh(new THREE.BoxGeometry(2.88, 0.03, 1.84), lacquerMat);
+      trayFloor.position.y = 0.015;
+      tray.add(trayFloor);
+
+      // Vách ngăn chia ô
+      [-0.48, 0.48].forEach((vx) => {
+        const divX = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 1.82), goldMat);
+        divX.position.set(vx, 0.09, 0);
+        tray.add(divX);
+      });
+      const divZ = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.16, 0.04), goldMat);
+      divZ.position.set(0, 0.09, 0);
+      tray.add(divZ);
+
+      const lotusSeedMat = new THREE.MeshPhysicalMaterial({
+        color: 0xf7f0db,
+        roughness: 0.42,
+        metalness: 0.02,
+        clearcoat: 0.3
+      });
+
+      // Rải hạt sen trắng ngà căng tròn vào 6 ô (mỗi ô 6 hạt xếp 2 tầng)
+      const cellCentersX = [-0.95, 0, 0.95];
+      const cellCentersZ = [-0.45, 0.45];
+
+      cellCentersZ.forEach((cz) => {
+        cellCentersX.forEach((cx) => {
+          const offsets = [
+            [-0.22, 0.075, -0.16],
+            [0.0, 0.075, -0.18],
+            [0.22, 0.075, -0.15],
+            [-0.2, 0.075, 0.16],
+            [0.02, 0.075, 0.18],
+            [0.23, 0.075, 0.15],
+            [-0.09, 0.145, 0.0],
+            [0.11, 0.145, 0.02]
+          ];
+          offsets.forEach(([ox, oy, oz], idx) => {
+            const seed = new THREE.Mesh(new THREE.SphereGeometry(0.082, 14, 12), lotusSeedMat);
+            seed.scale.set(1.05, 0.88, 1.15);
+            seed.position.set(cx + ox, oy, cz + oz);
+            seed.rotation.y = idx * 0.7;
+            seed.castShadow = true;
+            tray.add(seed);
+          });
+        });
+      });
+      return tray;
+    }
+
+    const trays = {
+      "thien-mu": createMutGungTray(),
+      "ngo-mon": createBanhInTray(),
+      "nha-nhac": createMeXungTray(),
+      "tinh-tam": createMutSenTray()
+    };
+
+    Object.entries(trays).forEach(([key, grp]) => {
+      grp.visible = key === "thien-mu";
+      trayRoot.add(grp);
+    });
+
+    // =========================================================================
+    // LỚP POP-UP DI SẢN HUẾ Ở GIỮA (Gập/Dựng theo bản lề, che khay bánh ở Bước 1,
+    // gập áp sát vào mặt trong nắp 110° ở Bước 2 để lộ khay bánh bên dưới)
+    // =========================================================================
+    const popupCarrierPivot = new THREE.Group();
+    // Bản lề tấm đỡ Pop-up nằm sát cạnh sau bên trong hộp
+    popupCarrierPivot.position.set(0, 0.38, -BOX_D / 2 + 0.14);
+    boxRootGroup.add(popupCarrierPivot);
+
+    // Tấm nền Pop-up che khay bánh khi đóng (Bước 0) & khi đang mở dựng Pop-up (Bước 1)
+    const stagePlate = new THREE.Mesh(
+      new THREE.BoxGeometry(BOX_W - WALL_T * 2 - 0.04, 0.024, BOX_D - WALL_T * 2 - 0.04),
+      innerPaperMat
+    );
+    stagePlate.position.set(0, 0, BOX_D / 2 - 0.14);
+    stagePlate.receiveShadow = true;
+    stagePlate.castShadow = true;
+    popupCarrierPivot.add(stagePlate);
+
+    // Viền vàng trên tấm nền Pop-up
+    const plateTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(BOX_W - WALL_T * 2 - 0.02, 0.028, 0.03),
+      goldMat
+    );
+    plateTrim.position.set(0, 0.002, BOX_D - WALL_T * 2 - 0.03);
+    popupCarrierPivot.add(plateTrim);
+
+    // Bản lề gập dựng các công trình kiến trúc trên tấm nền Pop-up
+    const popupHingePivot = new THREE.Group();
+    popupHingePivot.position.set(0, 0.015, BOX_D / 2 - 0.24);
+    popupCarrierPivot.add(popupHingePivot);
+
+    // Các danh sách đối tượng chuyển động nhẹ nhàng khi Pop-up dựng đứng ở Bước 1
+    const driftingClouds = [];
+    const flagsList = [];
+    const lotusRipples = [];
+    const lotusFlowers = [];
+
+    // 1) POP-UP HỘP 1: Tháp Phước Duyên 7 tầng Chùa Thiên Mụ + mây lững lờ trôi
+    function createThienMuPopup() {
+      const group = new THREE.Group();
+
+      // Đồi Hà Khê xanh ngọc nâng tháp
+      const hill = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.85, 0.1, 16), lotusLeafMat);
+      hill.position.y = 0.05;
+      hill.receiveShadow = true;
+      group.add(hill);
+
+      // Chân đế bát giác
+      const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.1, 8), stoneMat);
+      pedestal.position.y = 0.15;
+      pedestal.castShadow = true;
+      group.add(pedestal);
+
+      // 7 tầng Tháp Phước Duyên chuẩn
+      let yCur = 0.2;
+      for (let tier = 0; tier < 7; tier++) {
+        const s = 1 - tier * 0.105;
+        const hBody = 0.135;
+        const wall = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.25 * s, 0.26 * s, hBody, 8),
+          terracottaMat
+        );
+        wall.position.y = yCur + hBody / 2;
+        wall.castShadow = true;
+        group.add(wall);
+
+        // Viền chỉ trắng mỗi tầng
+        const band = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.265 * s, 0.265 * s, 0.02, 8),
+          cloudMat
+        );
+        band.position.y = yCur + 0.01;
+        group.add(band);
+
+        // Mái bát giác cong vàng đồng
+        const roof = new THREE.Mesh(
+          new THREE.ConeGeometry(0.35 * s, 0.072, 8),
+          roofGoldMat
+        );
+        roof.position.y = yCur + hBody + 0.02;
+        roof.castShadow = true;
+        group.add(roof);
+
+        yCur += hBody + 0.032;
+      }
+
+      // Đỉnh tháp hồ lô vàng
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.2, 8), goldMat);
+      spire.position.y = yCur + 0.1;
+      group.add(spire);
+
+      // Hai cụm mây lững lờ trôi quanh tháp
+      [
+        { x: -0.92, y: 0.92, z: -0.1, s: 1.0 },
+        { x: 0.88, y: 1.15, z: 0.06, s: 0.85 },
+        { x: -0.58, y: 1.32, z: -0.22, s: 0.72 }
+      ].forEach((cfg, idx) => {
+        const cloud = new THREE.Group();
+        [
+          [0, 0, 0, 0.11],
+          [-0.09, -0.02, 0, 0.08],
+          [0.09, -0.02, 0, 0.085]
+        ].forEach(([cx, cy, cz, cr]) => {
+          const puff = new THREE.Mesh(new THREE.SphereGeometry(cr, 12, 10), cloudMat);
+          puff.scale.set(1.3, 0.85, 0.8);
+          puff.position.set(cx, cy, cz);
+          cloud.add(puff);
+        });
+        cloud.position.set(cfg.x, cfg.y, cfg.z);
+        cloud.scale.setScalar(cfg.s);
+        group.add(cloud);
+        driftingClouds.push({ obj: cloud, baseX: cfg.x, baseY: cfg.y, phase: idx * 1.9 });
+      });
+
+      return group;
+    }
+
+    // 2) POP-UP HỘP 2: Cổng Ngọ Môn 3 cửa & Lầu Ngũ Phụng phối màu men pháp lam Huế
+    function createNgoMonPopup() {
+      const group = new THREE.Group();
+
+      // Khối thành đá & 3 cổng vòm (Chính giữa + 2 cửa bên)
+      const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.42, 0.34), stoneMat);
+      leftWall.position.set(-0.76, 0.21, 0);
+      leftWall.castShadow = true;
+
+      const rightWall = leftWall.clone();
+      rightWall.position.set(0.76, 0.21, 0);
+
+      const midLeft = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.34), stoneMat);
+      midLeft.position.set(-0.24, 0.21, 0);
+
+      const midRight = midLeft.clone();
+      midRight.position.set(0.24, 0.21, 0);
+
+      // 3 cửa sơn son & viền men pháp lam xanh lam
+      [-0.49, 0, 0.49].forEach((gx, idx) => {
+        const h = idx === 1 ? 0.32 : 0.26;
+        const door = new THREE.Mesh(new THREE.BoxGeometry(0.22, h, 0.14), terracottaMat);
+        door.position.set(gx, h / 2, 0.04);
+        group.add(door);
+
+        const archTrim = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.36), phapLamBlueMat);
+        archTrim.position.set(gx, h + 0.025, 0);
+        group.add(archTrim);
+      });
+
+      // Tầng thượng thành đài có lan can men pháp lam xanh ngọc
+      const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.12, 0.38), stoneMat);
+      upperDeck.position.set(0, 0.48, 0);
+      upperDeck.castShadow = true;
+
+      const phapLamBand = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.045, 0.4), phapLamTurquoiseMat);
+      phapLamBand.position.set(0, 0.56, 0);
+
+      group.add(leftWall, rightWall, midLeft, midRight, upperDeck, phapLamBand);
+
+      // Lầu Ngũ Phụng hai tầng mái với màu men pháp lam & vàng hoàng cung
+      const lowerPav = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.26, 0.26), terracottaMat);
+      lowerPav.position.set(0, 0.71, 0);
+      lowerPav.castShadow = true;
+
+      const lowerRoof = new THREE.Mesh(new THREE.ConeGeometry(1.1, 0.18, 4), phapLamBlueMat);
+      lowerRoof.rotation.y = Math.PI / 4;
+      lowerRoof.scale.set(1.45, 1, 0.42);
+      lowerRoof.position.set(0, 0.9, 0);
+      lowerRoof.castShadow = true;
+
+      // Hai chái lầu Ngũ Phụng hai bên
+      [-0.78, 0.78].forEach((sx) => {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.22), phapLamTurquoiseMat);
+        wing.position.set(sx, 0.69, 0.06);
+        const wingRoof = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.14, 4), roofGoldMat);
+        wingRoof.rotation.y = Math.PI / 4;
+        wingRoof.position.set(sx, 0.86, 0.06);
+        group.add(wing, wingRoof);
+      });
+
+      const upperPav = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.22, 0.22), terracottaMat);
+      upperPav.position.set(0, 1.04, 0);
+
+      const upperRoof = new THREE.Mesh(new THREE.ConeGeometry(0.7, 0.22, 4), roofGoldMat);
+      upperRoof.rotation.y = Math.PI / 4;
+      upperRoof.scale.set(1.3, 1, 0.46);
+      upperRoof.position.set(0, 1.24, 0);
+      upperRoof.castShadow = true;
+
+      group.add(lowerPav, lowerRoof, upperPav, upperRoof);
+      return group;
+    }
+
+    // 3) POP-UP HỘP 3: Sân khấu Nhã nhạc Cung đình với trống đại cổ, khánh vàng và cờ lễ
+    function createNhaNhacPopup() {
+      const group = new THREE.Group();
+
+      // Bậc tam cấp sân khấu đỏ son viền vàng
+      const baseDais = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.14, 0.62), terracottaMat);
+      baseDais.position.set(0, 0.07, 0);
+      baseDais.castShadow = true;
+
+      const goldStep = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.03, 0.66), goldMat);
+      goldStep.position.set(0, 0.14, 0);
+      group.add(baseDais, goldStep);
+
+      // Khung đình Nhã nhạc
+      [-0.72, 0.72].forEach((px) => {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 0.82, 12), terracottaMat);
+        col.position.set(px, 0.55, -0.1);
+        col.castShadow = true;
+        group.add(col);
+      });
+
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.1, 0.12), terracottaMat);
+      beam.position.set(0, 0.96, -0.1);
+      group.add(beam);
+
+      const stageRoof = new THREE.Mesh(new THREE.ConeGeometry(1.18, 0.26, 4), roofGoldMat);
+      stageRoof.rotation.y = Math.PI / 4;
+      stageRoof.scale.set(1.35, 1, 0.45);
+      stageRoof.position.set(0, 1.13, -0.1);
+      stageRoof.castShadow = true;
+      group.add(stageRoof);
+
+      // Trống Đại Cổ đặt trên giá gỗ sơn son
+      const drumStand = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.16, 0.22), goldMat);
+      drumStand.position.set(-0.32, 0.23, 0.08);
+      group.add(drumStand);
+
+      const drumBody = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.32, 24), terracottaMat);
+      drumBody.rotation.z = Math.PI / 2;
+      drumBody.position.set(-0.32, 0.44, 0.08);
+      drumBody.castShadow = true;
+      group.add(drumBody);
+
+      const drumSkin = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.185, 0.33, 24), parchmentMat);
+      drumSkin.rotation.z = Math.PI / 2;
+      drumSkin.position.copy(drumBody.position);
+      group.add(drumSkin);
+
+      // Khánh vàng cung đình treo trên giá bên phải
+      const chimeFrame = new THREE.Group();
+      chimeFrame.position.set(0.36, 0.16, 0.08);
+      [-0.2, 0.2].forEach((cx) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.56, 10), terracottaMat);
+        post.position.set(cx, 0.28, 0);
+        chimeFrame.add(post);
+      });
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.045, 0.045), goldMat);
+      topBar.position.set(0, 0.56, 0);
+      chimeFrame.add(topBar);
+
+      const khanhPlate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.025), goldMat);
+      khanhPlate.position.set(0, 0.38, 0);
+      chimeFrame.add(khanhPlate);
+      group.add(chimeFrame);
+
+      // Cờ lễ ngũ sắc hai bên sân khấu phấp phới
+      const flagColors = [0xdc2626, 0xeab308, 0x0d9488, 0x1d4ed8];
+      [-1.08, -0.92, 0.92, 1.08].forEach((fx, idx) => {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.9, 8), goldMat);
+        pole.position.set(fx, 0.45, idx % 2 === 0 ? 0.12 : -0.14);
+        group.add(pole);
+
+        const flagPivot = new THREE.Group();
+        flagPivot.position.set(fx, 0.82, pole.position.z);
+        const clothMat = new THREE.MeshStandardMaterial({
+          color: flagColors[idx],
+          roughness: 0.6,
+          side: THREE.DoubleSide
+        });
+        const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.28), clothMat);
+        cloth.position.set(fx < 0 ? -0.12 : 0.12, -0.04, 0);
+        flagPivot.add(cloth);
+        group.add(flagPivot);
+        flagsList.push({ obj: flagPivot, phase: idx * 1.4 });
+      });
+
+      return group;
+    }
+
+    // 4) POP-UP HỘP 4: Mặt hồ Tịnh Tâm gợn sóng, hoa sen hồng nở rộ và nhà Thủy Tạ
+    function createTinhTamPopup() {
+      const group = new THREE.Group();
+
+      // Mặt hồ Tịnh Tâm màu ngọc bích
+      const pond = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.98, 0.06, 28), waterMat);
+      pond.position.set(0, 0.03, 0.04);
+      pond.receiveShadow = true;
+      group.add(pond);
+
+      // Vòng sóng gợn chuyển động trên mặt hồ
+      [0.35, 0.62].forEach((r, idx) => {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(r, r + 0.025, 28).rotateX(-Math.PI / 2),
+          new THREE.MeshBasicMaterial({ color: 0xdff8f5, transparent: true, opacity: 0.6, side: THREE.DoubleSide })
+        );
+        ring.position.set(0.18, 0.065, 0.14);
+        group.add(ring);
+        lotusRipples.push({ obj: ring, baseScale: 1, phase: idx * Math.PI });
+      });
+
+      // Lá sen xanh
+      [
+        [-0.45, 0.07, 0.22, 0.24],
+        [0.48, 0.07, 0.26, 0.22],
+        [0.14, 0.07, -0.1, 0.2]
+      ].forEach(([lx, ly, lz, lr]) => {
+        const pad = new THREE.Mesh(new THREE.CylinderGeometry(lr, lr, 0.018, 18), lotusLeafMat);
+        pad.position.set(lx, ly, lz);
+        group.add(pad);
+      });
+
+      // 3 Bông hoa sen hồng nở rộ trên mặt hồ
+      [
+        { x: 0.22, y: 0.13, z: 0.24, s: 1.05 },
+        { x: -0.44, y: 0.12, z: 0.22, s: 0.8 },
+        { x: 0.56, y: 0.12, z: -0.02, s: 0.75 }
+      ].forEach((cfg, idx) => {
+        const lotus = new THREE.Group();
+        const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.06, 0.1, 14), goldMat);
+        pod.position.y = 0.06;
+        lotus.add(pod);
+
+        for (let p = 0; p < 10; p++) {
+          const ang = (p / 10) * Math.PI * 2;
+          const petal = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.26, 8), lotusPinkMat);
+          petal.position.set(Math.cos(ang) * 0.14, 0.08, Math.sin(ang) * 0.14);
+          petal.rotation.z = -Math.cos(ang) * 0.82;
+          petal.rotation.x = Math.sin(ang) * 0.82;
+          petal.castShadow = true;
+          lotus.add(petal);
+        }
+        lotus.position.set(cfg.x, cfg.y, cfg.z);
+        lotus.scale.setScalar(cfg.s);
+        group.add(lotus);
+        lotusFlowers.push({ obj: lotus, baseY: cfg.y, phase: idx * 1.5 });
+      });
+
+      // Nhà Thủy Tạ & cầu gỗ bắc ra hồ
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.06, 0.52), terracottaMat);
+      deck.position.set(-0.22, 0.14, -0.34);
+      group.add(deck);
+
+      [
+        [-0.56, -0.54],
+        [0.12, -0.54],
+        [-0.56, -0.14],
+        [0.12, -0.14]
+      ].forEach(([px, pz]) => {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.42, 10), terracottaMat);
+        col.position.set(px, 0.36, pz);
+        col.castShadow = true;
+        group.add(col);
+      });
+
+      const pavBody = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.24, 0.38), stoneMat);
+      pavBody.position.set(-0.22, 0.34, -0.34);
+      group.add(pavBody);
+
+      const pavRoof = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.24, 4), roofGoldMat);
+      pavRoof.rotation.y = Math.PI / 4;
+      pavRoof.scale.set(1.25, 1, 0.85);
+      pavRoof.position.set(-0.22, 0.66, -0.34);
+      pavRoof.castShadow = true;
+      group.add(pavRoof);
+
+      return group;
+    }
+
+    const popups = {
+      "thien-mu": createThienMuPopup(),
+      "ngo-mon": createNgoMonPopup(),
+      "nha-nhac": createNhaNhacPopup(),
+      "tinh-tam": createTinhTamPopup()
+    };
+
+    Object.entries(popups).forEach(([key, grp]) => {
+      grp.visible = key === "thien-mu";
+      popupHingePivot.add(grp);
+    });
+
+    // =========================================================================
+    // CƠ CHẾ TƯƠNG TÁC 3 NHỊP CHẠM (Step 0 -> Step 1 -> Step 2 -> Step 0)
+    // =========================================================================
+    let isCameraARActive = false;
+    let arMediaStream = null;
+    let currentStep = 0; // 0: Đóng kín | 1: Mở 110° + Pop-up dựng đứng | 2: Pop-up gập sát nắp mở 110° lộ bánh
+    let lidProg = 0;     // 0 -> 1 (0° -> -110°)
+    let popProg = 0;     // 0 -> 1 (gập phẳng -> dựng đứng)
+    let carrierProg = 0; // 0 -> 1 (che khay bánh -> gập áp sát mặt trong nắp hộp)
+
+    function easeOutBack(x) {
+      const c1 = 1.35;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+    }
+
+    function easeInOutCubic(x) {
+      return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+    }
+
+    function applyKinematics() {
+      const lidEase = easeInOutCubic(lidProg);
+      lidPivot.rotation.x = -THREE.MathUtils.degToRad(110) * lidEase;
+      innerGlow.intensity = lidEase * 1.45;
+
+      // Gập tấm đỡ Pop-up lên áp sát mặt trong nắp hộp (-107°) ở Bước 2
+      const carrierEase = easeInOutCubic(carrierProg);
+      popupCarrierPivot.rotation.x = -THREE.MathUtils.degToRad(107) * carrierEase;
+
+      // Dựng đứng các khối kiến trúc Pop-up trên tấm đỡ (từ gập phẳng +90° lên thẳng đứng 0°)
+      const popEase = currentStep === 1 ? easeOutBack(popProg) : easeInOutCubic(popProg);
+      popupHingePivot.visible = popProg > 0.015;
+      popupHingePivot.rotation.x = THREE.MathUtils.lerp(Math.PI / 2, 0, popEase);
+      const yScale = THREE.MathUtils.clamp(0.035 + popProg * 0.965, 0.035, 1.08);
+      const zScale = THREE.MathUtils.clamp(0.12 + popProg * 0.88, 0.12, 1.0);
+      popupHingePivot.scale.set(1, yScale, zScale);
+    }
+
+    function updateStepUI() {
+      stepBanner.textContent = STEP_TEXTS[currentStep];
+      btnArStep.textContent = AR_STEP_BTN_TEXTS[currentStep];
+
+      statusText.textContent = STATUS_PILL_TEXTS[currentStep];
+      statusDot.classList.remove("step-1", "step-2");
+      if (currentStep === 1) statusDot.classList.add("step-1");
+      if (currentStep === 2) statusDot.classList.add("step-2");
+
+      btnToggleAnim.classList.toggle("is-active", currentStep !== 0);
+    }
+
+    function advanceBoxStep() {
+      currentStep = (currentStep + 1) % 3;
+      updateStepUI();
+    }
+
+    // Khởi tạo Trạng thái 0: Hộp đóng kín
+    paintLidTexture(HUE_BOXES[0]);
+    applyKinematics();
+    updateStepUI();
+
+    // --- Chạm / Click trực tiếp vào hộp (không nhầm khi kéo xoay 360° hoặc chụm/mở 2 ngón) ---
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    const activePointers = new Map();
+    let gestureMovedOrMulti = false;
+
+    function updatePointerNDC(ev) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNDC.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNDC.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    renderer.domElement.addEventListener("pointerdown", (ev) => {
+      activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (activePointers.size > 1) {
+        gestureMovedOrMulti = true;
+      } else {
+        gestureMovedOrMulti = false;
+      }
+      stageEl.classList.add("is-dragging");
+    });
+
+    renderer.domElement.addEventListener("pointermove", (ev) => {
+      if (activePointers.has(ev.pointerId)) {
+        const startPos = activePointers.get(ev.pointerId);
+        if (Math.hypot(ev.clientX - startPos.x, ev.clientY - startPos.y) > 8) {
+          gestureMovedOrMulti = true;
+        }
+      }
+      if (isCameraARActive) return;
+      updatePointerNDC(ev);
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hits = raycaster.intersectObject(boxRootGroup, true);
+      stageEl.classList.toggle("is-hovering-box", hits.length > 0);
+    });
+
+    renderer.domElement.addEventListener("pointerup", (ev) => {
+      const startPos = activePointers.get(ev.pointerId);
+      activePointers.delete(ev.pointerId);
+      if (activePointers.size === 0) {
+        stageEl.classList.remove("is-dragging");
+      }
+
+      if (!gestureMovedOrMulti && startPos && activePointers.size === 0) {
+        const dist = Math.hypot(ev.clientX - startPos.x, ev.clientY - startPos.y);
+        if (dist < 8) {
+          updatePointerNDC(ev);
+          raycaster.setFromCamera(pointerNDC, camera);
+          const hits = raycaster.intersectObject(boxRootGroup, true);
+          if (hits.length > 0) {
+            advanceBoxStep();
+          }
+        }
+      }
+    });
+
+    renderer.domElement.addEventListener("pointercancel", (ev) => {
+      activePointers.delete(ev.pointerId);
+      if (activePointers.size === 0) {
+        stageEl.classList.remove("is-dragging");
+        gestureMovedOrMulti = false;
+      }
+    });
+
+    btnToggleAnim.addEventListener("click", () => {
+      advanceBoxStep();
+    });
+
+    btnArStep.addEventListener("click", () => {
+      advanceBoxStep();
+    });
+
+    hotspotBtn.addEventListener("click", (ev) => {
+      if (ev.target.closest("#hotspot-card")) return;
+      hotspotCard.classList.toggle("hidden");
+    });
+
+    // --- Chuyển đổi 4 hộp bánh Huế ---
+    function selectHueBox(index) {
+      const item = HUE_BOXES[index];
+      if (!item) return;
+
+      boxBadge.textContent = item.badge;
+      boxTitle.textContent = item.title;
+      boxDesc.textContent = item.desc;
+      arLiveBoxName.textContent = item.subtitleLid;
+      hotspotTitle.textContent = item.hotspotTitle;
+      hotspotBody.textContent = item.hotspotBody;
+      hotspotCard.classList.remove("hidden");
+
+      lacquerMat.color.setHex(item.lacquerHex);
+      innerPaperMat.color.setHex(item.innerPaperHex);
+      paintLidTexture(item);
+
+      Object.entries(popups).forEach(([key, grp]) => {
+        grp.visible = key === item.id;
+      });
+      Object.entries(trays).forEach(([key, grp]) => {
+        grp.visible = key === item.id;
+      });
+
+      boxButtons.forEach((btn, idx) => {
+        btn.classList.toggle("active", idx === index);
+      });
+    }
+
+    boxButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectHueBox(Number(btn.dataset.index));
+      });
+    });
+
+    // =========================================================================
+    // CHẾ ĐỘ LIVE CAMERA OVERLAY (Camera sau làm nền + Three.js trong suốt đè lên)
+    // =========================================================================
+    const DEFAULT_CAMERA_POS = new THREE.Vector3(3.25, 2.85, 4.4);
+    const DEFAULT_CONTROLS_TARGET = new THREE.Vector3(0, 0.45, 0);
+
+    function applyControlsMode(arActive) {
+      controls.enablePan = false;
+      if (arActive) {
+        controls.minDistance = 1.6;
+        controls.maxDistance = 15.0;
+        controls.minPolarAngle = 0.08;
+        controls.maxPolarAngle = Math.PI * 0.62;
+      } else {
+        controls.minDistance = 2.4;
+        controls.maxDistance = 8.5;
+        controls.minPolarAngle = 0.14;
+        controls.maxPolarAngle = Math.PI * 0.48;
+      }
+      controls.update();
+    }
+
+    function stopCameraAR() {
+      if (arMediaStream) {
+        arMediaStream.getTracks().forEach((track) => track.stop());
+        arMediaStream = null;
+      }
+      arCameraVideo.srcObject = null;
+      isCameraARActive = false;
+      document.body.classList.remove("is-ar-active");
+
+      camera.position.copy(DEFAULT_CAMERA_POS);
+      controls.target.copy(DEFAULT_CONTROLS_TARGET);
+      applyControlsMode(false);
+      requestAnimationFrame(syncRendererSize);
+    }
+
+    async function startCameraAR() {
+      if (isCameraARActive) return;
+
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+        showNotice(
+          "Trình duyệt chưa hỗ trợ mở camera trực tiếp. Vui lòng mở trang qua kết nối bảo mật HTTPS bằng Safari (iPhone) hoặc Chrome (Android)."
+        );
+        return;
+      }
+
+      const originalBtnHtml = btnAR.innerHTML;
+      btnAR.disabled = true;
+      btnAR.textContent = "⏳ Đang mở camera sau...";
+
+      try {
+        let stream = null;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "environment" },
+            audio: false
+          });
+        } catch (primaryErr) {
+          if (
+            primaryErr &&
+            (primaryErr.name === "OverconstrainedError" || primaryErr.name === "NotFoundError")
+          ) {
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: true,
+              audio: false
+            });
+          } else {
+            throw primaryErr;
+          }
+        }
+
+        arMediaStream = stream;
+        arCameraVideo.muted = true;
+        arCameraVideo.playsInline = true;
+        arCameraVideo.srcObject = stream;
+        try {
+          await arCameraVideo.play();
+        } catch (playErr) {
+          console.warn("[Live Camera AR] Video play() cảnh báo:", playErr);
+        }
+
+        isCameraARActive = true;
+        document.body.classList.add("is-ar-active");
+        applyControlsMode(true);
+        updateStepUI();
+        requestAnimationFrame(syncRendererSize);
+      } catch (err) {
+        console.error("[Live Camera AR] Không thể bật camera:", err);
+        stopCameraAR();
+        if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
+          showNotice("Bạn đã từ chối quyền Camera. Vui lòng cấp quyền Camera trong trình duyệt rồi thử lại.");
+        } else {
+          showNotice("Không thể mở camera sau trên thiết bị này. Vui lòng kiểm tra quyền Camera và kết nối HTTPS.");
+        }
+      } finally {
+        btnAR.disabled = false;
+        btnAR.innerHTML = originalBtnHtml;
+      }
+    }
+
+    btnAR.addEventListener("click", startCameraAR);
+    btnArExit.addEventListener("click", stopCameraAR);
+    window.addEventListener("pagehide", stopCameraAR);
+
+    // --- Chiếu Hotspot 3D lên tọa độ 2D trên màn hình thường ---
+    const hotspotWorldVec = new THREE.Vector3();
+    function updateHotspotScreenPosition() {
+      if (isCameraARActive) return;
+      const targetY = currentStep === 1 ? 1.32 : 0.78;
+      const targetX = currentStep === 1 ? 0.0 : 1.05;
+      const targetZ = currentStep === 1 ? 0.08 : -0.58;
+      hotspotWorldVec.set(targetX, targetY, targetZ);
+      hotspotWorldVec.project(camera);
+
+      const width = stageEl.clientWidth;
+      const height = stageEl.clientHeight;
+      const x = (hotspotWorldVec.x * 0.5 + 0.5) * width;
+      const y = (-hotspotWorldVec.y * 0.5 + 0.5) * height;
+
+      hotspotAnchor.style.left = `${x.toFixed(1)}px`;
+      hotspotAnchor.style.top = `${y.toFixed(1)}px`;
+      hotspotAnchor.style.opacity = hotspotWorldVec.z < 1 ? "1" : "0";
+    }
+
+    // --- Vòng lặp render chung cho cả 3D Preview và Live Camera Overlay AR ---
+    const clock = new THREE.Clock();
+
+    function moveTowards(val, target, maxDelta) {
+      if (Math.abs(target - val) <= maxDelta) return target;
+      return val + Math.sign(target - val) * maxDelta;
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      // Cập nhật động học 3 nhịp đóng/mở nắp & pop-up
+      let changed = false;
+      const prevLid = lidProg;
+      const prevPop = popProg;
+      const prevCarrier = carrierProg;
+
+      if (currentStep === 0) {
+        // Đóng nắp và hạ tấm đỡ đồng bộ để không chạm nắp
+        popProg = moveTowards(popProg, 0, dt * 3.2);
+        carrierProg = moveTowards(carrierProg, 0, dt * 1.6);
+        lidProg = moveTowards(lidProg, 0, dt * 1.45);
+      } else if (currentStep === 1) {
+        // Bước 1: Mở nắp 110°, giữ tấm đỡ nằm ngang che khay bánh, bật dựng Pop-up
+        lidProg = moveTowards(lidProg, 1, dt * 1.45);
+        carrierProg = moveTowards(carrierProg, 0, dt * 2.2);
+        if (lidProg > 0.28) {
+          popProg = moveTowards(popProg, 1, dt * 1.65);
+        }
+      } else if (currentStep === 2) {
+        // Bước 2: Gập phẳng Pop-up xuống tấm đỡ rồi gập áp sát vào mặt trong nắp đang mở 110°
+        lidProg = moveTowards(lidProg, 1, dt * 1.45);
+        popProg = moveTowards(popProg, 0, dt * 3.2);
+        if (popProg < 0.35) {
+          carrierProg = moveTowards(carrierProg, 1, dt * 1.65);
+        }
+      }
+
+      changed = prevLid !== lidProg || prevPop !== popProg || prevCarrier !== carrierProg;
+      if (changed) {
+        applyKinematics();
+      }
+
+      // Chuyển động nhẹ nhàng cho các chi tiết di sản khi Pop-up đang dựng ở Bước 1
+      const activeMotion = currentStep === 1 ? THREE.MathUtils.clamp((popProg - 0.7) / 0.3, 0, 1) : 0;
+
+      driftingClouds.forEach((c) => {
+        c.obj.position.x = c.baseX + activeMotion * 0.085 * Math.sin(elapsed * 0.9 + c.phase);
+        c.obj.position.y = c.baseY + activeMotion * 0.025 * Math.cos(elapsed * 1.3 + c.phase);
+      });
+
+      flagsList.forEach((f) => {
+        f.obj.rotation.y = activeMotion * 0.28 * Math.sin(elapsed * 3.2 + f.phase);
+      });
+
+      lotusRipples.forEach((r) => {
+        const s = 1 + activeMotion * 0.14 * (0.5 + 0.5 * Math.sin(elapsed * 2.1 + r.phase));
+        r.obj.scale.set(s, 1, s);
+      });
+
+      lotusFlowers.forEach((fl) => {
+        fl.obj.position.y = fl.baseY + activeMotion * 0.018 * Math.sin(elapsed * 2.0 + fl.phase);
+      });
+
+      controls.update();
+      renderer.render(scene, camera);
+      updateHotspotScreenPosition();
+    }
+
+    animate();
+
+    function syncRendererSize() {
+      const w = isCameraARActive ? window.innerWidth : stageEl.clientWidth;
+      const h = isCameraARActive ? window.innerHeight : stageEl.clientHeight;
+      if (!w || !h) return;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+
+    window.addEventListener("resize", syncRendererSize);
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(syncRendererSize).observe(stageEl);
+    }
+  </script>
+</body>
+</html>
