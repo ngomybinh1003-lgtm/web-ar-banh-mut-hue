@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Tinh Hoa Bánh Mứt Cố Đô Huế — 3D Pop-up &amp; Live Camera AR</title>
+  <title>Tinh Hoa Bánh Mứt Cố Đô Huế — 3D Pop-up &amp; 6DoF WebXR / Quick Look AR</title>
 
   <!-- Import map nạp Three.js qua CDN -->
   <script type="importmap">
@@ -14,6 +14,9 @@
       }
     }
   </script>
+
+  <!-- Nạp Google <model-viewer> để mở Apple AR Quick Look trên iPhone/iPad Safari -->
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
 
   <!-- Phông chữ tiếng Việt cung đình & hiện đại -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -339,155 +342,167 @@
       color: rgba(251, 246, 236, 0.9);
     }
 
-    #ar-camera-video {
+    /*
+      Vùng #ar-overlay dùng chung cho giao diện điều khiển thường VÀ WebXR DOM Overlay
+      khi bật 6DoF Live AR trên mặt bàn thật!
+    */
+    #ar-overlay {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .ar-only-hud,
+    .ar-step-wrap {
       display: none;
     }
 
-    /* Giao diện Live Camera Overlay toàn màn hình */
-    .ar-live-hud {
-      display: none;
-    }
-
-    body.is-ar-active {
-      overflow: hidden;
-      background: #000;
-    }
-
+    /* Giao diện khi đang chạy WebXR 6DoF AR */
     body.is-ar-active .topbar,
     body.is-ar-active .stage-header,
-    body.is-ar-active .step-banner,
-    body.is-ar-active .hotspot-layer,
-    body.is-ar-active .action-bar,
-    body.is-ar-active .switcher-section,
+    body.is-ar-active .viewer-wrap,
     body.is-ar-active footer {
       display: none;
     }
 
-    body.is-ar-active .stage-card {
-      border: none;
-      border-radius: 0;
-      box-shadow: none;
-      background: transparent;
-      overflow: visible;
-    }
-
-    body.is-ar-active .viewer-wrap {
+    body.is-ar-active #ar-overlay {
       position: fixed;
       inset: 0;
-      width: 100vw;
-      height: 100dvh;
-      min-height: 100dvh;
-      background: transparent;
-      z-index: 900;
-    }
-
-    body.is-ar-active #ar-camera-video {
-      display: block;
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      z-index: 1;
+      z-index: 999;
+      padding: max(14px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom));
+      justify-content: space-between;
       pointer-events: none;
     }
 
-    body.is-ar-active #three-stage {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      min-height: 100%;
-      z-index: 2;
-      touch-action: none;
-    }
-
-    body.is-ar-active .ar-live-hud {
-      position: fixed;
-      inset: 0;
-      z-index: 950;
+    body.is-ar-active #ar-overlay .ar-only-hud {
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
-      padding: max(14px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom));
+      align-items: center;
+      gap: 8px;
       pointer-events: none;
     }
 
-    .ar-hud-top-row {
+    body.is-ar-active .ar-hud-top-row {
       width: 100%;
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       justify-content: space-between;
-      gap: 10px;
-    }
-
-    .ar-live-badge {
-      background: rgba(53, 9, 17, 0.78);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      color: var(--hue-cream);
-      border: 1px solid rgba(244, 214, 117, 0.5);
-      border-radius: 14px;
-      padding: 8px 12px;
-      font-size: 0.76rem;
-      line-height: 1.35;
-      max-width: 62vw;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
-    }
-
-    .ar-live-badge strong {
-      display: block;
-      color: var(--hue-gold-bright);
-      font-size: 0.82rem;
-    }
-
-    .btn-ar-exit {
+      gap: 8px;
       pointer-events: auto;
+    }
+
+    body.is-ar-active .ar-step-chip {
       background: rgba(53, 9, 17, 0.88);
       backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
       color: var(--hue-gold-bright);
-      border: 1.5px solid rgba(244, 214, 117, 0.75);
+      border: 1px solid rgba(244, 214, 117, 0.65);
       border-radius: 999px;
-      padding: 9px 15px;
-      font-family: inherit;
+      padding: 8px 14px;
       font-size: 0.82rem;
+      font-weight: 600;
+      text-align: center;
+      max-width: 94vw;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    body.is-ar-active .ar-heritage-mini {
+      background: rgba(53, 9, 17, 0.82);
+      backdrop-filter: blur(8px);
+      color: var(--hue-cream);
+      border: 1px solid rgba(244, 214, 117, 0.45);
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 0.76rem;
+      max-width: 92vw;
+      line-height: 1.38;
+      pointer-events: auto;
+    }
+
+    body.is-ar-active .ar-bottom-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    body.is-ar-active .ar-step-wrap {
+      display: flex;
+      justify-content: center;
+      width: 100%;
+    }
+
+    body.is-ar-active .action-bar {
+      display: none;
+    }
+
+    body.is-ar-active .switcher-label {
+      display: none;
+    }
+
+    body.is-ar-active .box-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    body.is-ar-active .box-btn {
+      padding: 8px 8px;
+      background: rgba(255, 250, 240, 0.88);
+    }
+
+    body.is-ar-active .box-btn.active {
+      background: linear-gradient(145deg, var(--hue-burgundy) 0%, var(--hue-burgundy-dark) 100%);
+    }
+
+    body.is-ar-active .box-origin {
+      display: none;
+    }
+
+    body.is-ar-active .box-name {
+      font-size: 0.78rem;
+    }
+
+    .btn-ar-exit,
+    .btn-ar-reposition {
+      background: rgba(53, 9, 17, 0.88);
+      color: var(--hue-gold-bright);
+      border: 1px solid rgba(244, 214, 117, 0.7);
+      border-radius: 999px;
+      padding: 8px 15px;
+      font-family: inherit;
+      font-size: 0.8rem;
       font-weight: 700;
       cursor: pointer;
-      white-space: nowrap;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
     }
 
-    .ar-hud-bottom {
-      width: 100%;
-      display: flex;
-      justify-content: center;
-      pointer-events: none;
-    }
-
     .btn-ar-step {
-      pointer-events: auto;
       width: min(100%, 460px);
-      min-height: 54px;
-      padding: 14px 20px;
+      min-height: 52px;
+      padding: 13px 18px;
       border-radius: 999px;
       border: 2px solid var(--hue-gold-bright);
-      background: linear-gradient(135deg, rgba(116, 24, 39, 0.94) 0%, rgba(53, 9, 17, 0.96) 100%);
+      background: linear-gradient(135deg, rgba(116, 24, 39, 0.95) 0%, rgba(53, 9, 17, 0.97) 100%);
       backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
       color: var(--hue-gold-bright);
       font-family: inherit;
-      font-size: clamp(0.92rem, 3.6vw, 1.02rem);
+      font-size: clamp(0.9rem, 3.6vw, 1rem);
       font-weight: 700;
       text-align: center;
       line-height: 1.3;
       cursor: pointer;
       box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
-      transition: transform 0.16s ease, filter 0.16s ease;
     }
 
-    .btn-ar-step:active {
-      transform: scale(0.98);
+    /* Thẻ model-viewer ẩn nằm trong viewport để nạp .glb & kích hoạt Apple AR Quick Look */
+    #ar-quicklook-viewer {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 2px;
+      height: 2px;
+      opacity: 0.01;
+      pointer-events: none;
+      z-index: -1;
     }
 
     /* Thanh nút chức năng chính */
@@ -720,7 +735,7 @@
         <div class="brand-seal" aria-hidden="true">Huế</div>
         <div>
           <h1>Tinh Hoa Bánh Mứt Cố Đô Huế</h1>
-          <p>Hộp Quà Pop-up 3D Chi Tiết &amp; Trải Nghiệm Camera Đời Thực AR</p>
+          <p>Hộp Quà Pop-up 3D Chi Tiết &amp; Đặt Mặt Bàn Thật WebXR / AR Quick Look</p>
         </div>
       </div>
       <div class="status-pill" id="anim-status-pill">
@@ -743,7 +758,6 @@
       </div>
 
       <div class="viewer-wrap" id="viewer-wrap">
-        <video id="ar-camera-video" autoplay playsinline muted></video>
         <div class="step-banner" id="step-banner">👆 Chạm vào hộp mở quà (1/3)</div>
         <div id="three-stage"></div>
 
@@ -768,74 +782,80 @@
       </div>
     </section>
 
-    <!-- Giao diện điều khiển 1:1 trên màn hình Live Camera Overlay -->
-    <div class="ar-live-hud" id="ar-live-hud">
-      <div class="ar-hud-top-row">
-        <div class="ar-live-badge">
-          <strong id="ar-live-box-name">Mứt Gừng Tuần • Chùa Thiên Mụ</strong>
-          <span>Chạm kéo để di chuyển trên mặt bàn • 2 ngón xoay &amp; thu phóng</span>
+    <!-- DOM Overlay dùng chung cả ngoài Web và ngay trên Camera đời thật 6DoF WebXR AR -->
+    <div id="ar-overlay">
+      <div class="ar-only-hud">
+        <div class="ar-hud-top-row">
+          <button type="button" class="btn-ar-exit" id="btn-ar-exit">✕ Thoát AR</button>
+          <button type="button" class="btn-ar-reposition" id="btn-ar-reposition">⌖ Đặt lại vị trí</button>
         </div>
-        <button type="button" class="btn-ar-exit" id="btn-ar-exit">✕ Thoát camera AR</button>
+        <div class="ar-step-chip" id="ar-step-chip">🎯 Hướng camera vào mặt bàn, chạm vòng tròn để đặt hộp</div>
+        <div class="ar-heritage-mini" id="ar-heritage-mini">
+          <strong id="ar-mini-title">Mứt Gừng Tuần • Chùa Thiên Mụ:</strong>
+          <span id="ar-mini-body">Tháp Phước Duyên 7 tầng bên dòng Hương cùng khay mứt gừng vàng óng phủ đường trắng.</span>
+        </div>
       </div>
 
-      <div class="ar-hud-bottom">
-        <button type="button" class="btn-ar-step" id="btn-ar-step">
-          🎁 Bước 1/3: Mở nắp &amp; Dựng Pop-up di sản
-        </button>
+      <div class="ar-bottom-controls">
+        <div class="ar-step-wrap">
+          <button type="button" class="btn-ar-step" id="btn-ar-step">
+            🎁 Bước 1/3: Mở nắp &amp; Dựng Pop-up
+          </button>
+        </div>
+
+        <div class="action-bar" id="action-bar">
+          <button type="button" class="btn-primary-ar" id="btn-ar">
+            📷 Đặt hộp bánh ra đời thật (AR)
+          </button>
+
+          <button type="button" class="btn-secondary-anim" id="btn-toggle-anim">
+            Mở / Đóng nắp Pop-up
+          </button>
+        </div>
+
+        <!-- 4 nút chuyển đổi giữa 4 hộp bánh bên dưới -->
+        <section class="switcher-section" id="switcher-section" aria-label="Chuyển đổi 4 hộp bánh mứt Huế">
+          <div class="switcher-label">Chọn hộp đặc sản Cố Đô để khám phá (4 hộp)</div>
+          <div class="box-grid" id="box-grid">
+            <button type="button" class="box-btn active" data-index="0">
+              <div class="box-btn-head">
+                <span class="box-num">Hộp 01</span>
+                <span class="box-swatch" style="background: #d97706;"></span>
+              </div>
+              <span class="box-name">Mứt Gừng Tuần</span>
+              <span class="box-origin">Tháp Thiên Mụ &amp; mứt gừng phủ đường</span>
+            </button>
+
+            <button type="button" class="box-btn" data-index="1">
+              <div class="box-btn-head">
+                <span class="box-num">Hộp 02</span>
+                <span class="box-swatch" style="background: #1d4ed8;"></span>
+              </div>
+              <span class="box-name">Bánh In Ngũ Sắc</span>
+              <span class="box-origin">Cổng Ngọ Môn pháp lam &amp; bánh 5 màu</span>
+            </button>
+
+            <button type="button" class="box-btn" data-index="2">
+              <div class="box-btn-head">
+                <span class="box-num">Hộp 03</span>
+                <span class="box-swatch" style="background: #b45309;"></span>
+              </div>
+              <span class="box-name">Mè Xửng Huế</span>
+              <span class="box-origin">Sân khấu Nhã nhạc &amp; mè xửng hạt mè</span>
+            </button>
+
+            <button type="button" class="box-btn" data-index="3">
+              <div class="box-btn-head">
+                <span class="box-num">Hộp 04</span>
+                <span class="box-swatch" style="background: #0f766e;"></span>
+              </div>
+              <span class="box-name">Mứt Sen Tịnh Tâm</span>
+              <span class="box-origin">Hồ Tịnh Tâm, sen hồng &amp; khay hạt sen</span>
+            </button>
+          </div>
+        </section>
       </div>
     </div>
-
-    <div class="action-bar" id="action-bar">
-      <button type="button" class="btn-primary-ar" id="btn-ar">
-        📷 Đặt hộp bánh ra đời thật (AR)
-      </button>
-
-      <button type="button" class="btn-secondary-anim" id="btn-toggle-anim">
-        Mở / Đóng nắp Pop-up
-      </button>
-    </div>
-
-    <!-- 4 nút chuyển đổi giữa 4 hộp bánh bên dưới -->
-    <section class="switcher-section" id="switcher-section" aria-label="Chuyển đổi 4 hộp bánh mứt Huế">
-      <div class="switcher-label">Chọn hộp đặc sản Cố Đô để khám phá (4 hộp)</div>
-      <div class="box-grid" id="box-grid">
-        <button type="button" class="box-btn active" data-index="0">
-          <div class="box-btn-head">
-            <span class="box-num">Hộp 01</span>
-            <span class="box-swatch" style="background: #d97706;"></span>
-          </div>
-          <span class="box-name">Mứt Gừng Tuần</span>
-          <span class="box-origin">Tháp Thiên Mụ &amp; mứt gừng phủ đường</span>
-        </button>
-
-        <button type="button" class="box-btn" data-index="1">
-          <div class="box-btn-head">
-            <span class="box-num">Hộp 02</span>
-            <span class="box-swatch" style="background: #1d4ed8;"></span>
-          </div>
-          <span class="box-name">Bánh In Ngũ Sắc</span>
-          <span class="box-origin">Cổng Ngọ Môn pháp lam &amp; bánh 5 màu</span>
-        </button>
-
-        <button type="button" class="box-btn" data-index="2">
-          <div class="box-btn-head">
-            <span class="box-num">Hộp 03</span>
-            <span class="box-swatch" style="background: #b45309;"></span>
-          </div>
-          <span class="box-name">Mè Xửng Huế</span>
-          <span class="box-origin">Sân khấu Nhã nhạc &amp; mè xửng hạt mè</span>
-        </button>
-
-        <button type="button" class="box-btn" data-index="3">
-          <div class="box-btn-head">
-            <span class="box-num">Hộp 04</span>
-            <span class="box-swatch" style="background: #0f766e;"></span>
-          </div>
-          <span class="box-name">Mứt Sen Tịnh Tâm</span>
-          <span class="box-origin">Hồ Tịnh Tâm, sen hồng &amp; khay hạt sen</span>
-        </button>
-      </div>
-    </section>
   </main>
 
   <footer>
@@ -844,9 +864,24 @@
 
   <div class="ar-notice" id="ar-notice" role="status" aria-live="polite"></div>
 
+  <!-- Thẻ model-viewer ẩn: tự động nạp .glb kèm AnimationClip 10s để mở Apple AR Quick Look trên iPhone/iPad Safari -->
+  <model-viewer
+    id="ar-quicklook-viewer"
+    ar
+    ar-modes="quick-look"
+    autoplay
+    ar-scale="auto"
+    loading="eager"
+    reveal="auto"
+    camera-controls
+    shadow-intensity="1"
+    alt="Hộp Bánh Mứt Cố Đô Huế 3D">
+  </model-viewer>
+
   <script type="module">
     import * as THREE from "three";
     import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 
     const HUE_BOXES = [
       {
@@ -908,19 +943,21 @@
     ];
 
     const AR_STEP_BTN_TEXTS = [
-      "🎁 Bước 1/3: Mở nắp & Dựng Pop-up di sản",
-      "🥮 Bước 2/3: Gập Pop-up & Xem bánh bên trong",
-      "🔒 Bước 3/3: Đóng hộp quà"
+      "🎁 Bước 1/3: Mở nắp & Dựng Pop-up",
+      "🥮 Bước 2/3: Gập Pop-up & Xem bánh",
+      "🔒 Bước 3/3: Đóng hộp"
     ];
 
     // DOM References
     const stageEl = document.getElementById("three-stage");
-    const arCameraVideo = document.getElementById("ar-camera-video");
     const boxBadge = document.getElementById("box-badge");
     const boxTitle = document.getElementById("box-title");
     const boxDesc = document.getElementById("box-desc");
     const stepBanner = document.getElementById("step-banner");
-    const arLiveBoxName = document.getElementById("ar-live-box-name");
+    const arOverlayEl = document.getElementById("ar-overlay");
+    const arStepChip = document.getElementById("ar-step-chip");
+    const arMiniTitle = document.getElementById("ar-mini-title");
+    const arMiniBody = document.getElementById("ar-mini-body");
     const hotspotAnchor = document.getElementById("hotspot-anchor");
     const hotspotBtn = document.getElementById("heritage-hotspot");
     const hotspotCard = document.getElementById("hotspot-card");
@@ -928,15 +965,17 @@
     const hotspotBody = document.getElementById("hotspot-body");
     const btnAR = document.getElementById("btn-ar");
     const btnArExit = document.getElementById("btn-ar-exit");
+    const btnArReposition = document.getElementById("btn-ar-reposition");
     const btnArStep = document.getElementById("btn-ar-step");
     const btnToggleAnim = document.getElementById("btn-toggle-anim");
     const statusDot = document.getElementById("anim-status-dot");
     const statusText = document.getElementById("anim-status-text");
     const arNotice = document.getElementById("ar-notice");
+    const arQuickLookViewer = document.getElementById("ar-quicklook-viewer");
     const boxButtons = document.querySelectorAll(".box-btn");
 
     let noticeTimer = null;
-    function showNotice(message, duration = 5200) {
+    function showNotice(message, duration = 6000) {
       arNotice.textContent = message;
       arNotice.classList.add("show");
       clearTimeout(noticeTimer);
@@ -945,7 +984,7 @@
       }, duration);
     }
 
-    // --- Khởi tạo Three.js (nền alpha trong suốt để đè lên camera sau) ---
+    // --- Khởi tạo Three.js (hỗ trợ WebGL thường + WebXR 6DoF immersive-ar) ---
     const scene = new THREE.Scene();
 
     const initWidth = Math.max(stageEl.clientWidth, 320);
@@ -967,6 +1006,8 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
+    renderer.xr.enabled = true;
+    renderer.xr.setReferenceSpaceType("local");
     stageEl.appendChild(renderer.domElement);
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -2034,8 +2075,18 @@
     // =========================================================================
     // CƠ CHẾ TƯƠNG TÁC 3 NHỊP CHẠM (Step 0 -> Step 1 -> Step 2 -> Step 0)
     // =========================================================================
-    let isCameraARActive = false;
-    let arMediaStream = null;
+    let currentBoxIndex = 0;
+    let isWebXRActive = false;
+    let xrSession = null;
+    let xrHitTestSource = null;
+    let isBoxPlacedInXR = false;
+    let lastArChipText = "";
+
+    let currentGlbBlobUrl = null;
+    let isQuickLookModelReady = false;
+    let quickLookLastError = null;
+    let exportGeneration = 0;
+
     let currentStep = 0; // 0: Đóng kín | 1: Mở 110° + Pop-up dựng đứng | 2: Pop-up gập sát nắp mở 110° lộ bánh
     let lidProg = 0;     // 0 -> 1 (0° -> -110°)
     let popProg = 0;     // 0 -> 1 (gập phẳng -> dựng đứng)
@@ -2091,22 +2142,307 @@
     applyKinematics();
     updateStepUI();
 
-    // --- Tương tác cảm ứng & chuột ---
-    // * Chế độ thường: OrbitControls xoay 360° + chạm hộp mở 3 bước
-    // * Chế độ Live Camera AR:
-    //   - Kéo 1 ngón: trượt hộp + vòng định vị tự do trên mặt phẳng ngang y = 0 (lên xa nhỏ lại / xuống gần to ra)
-    //   - 2 ngón: xoay 360° quanh trục đứng Y + chụm/mở phóng to thu nhỏ
-    //   - Chạm nhanh: chạy 3 nhịp đóng/mở hộp
+    // =========================================================================
+    // XUẤT FILE .GLB SẠCH + ANIMATIONCLIP 10S CHO APPLE AR QUICK LOOK (iOS SAFARI)
+    // =========================================================================
+    function buildBoxAnimationClip() {
+      // 0-1.5s: mở nắp 110° dựng Pop-up -> 1.5-5s: dừng ngắm di sản
+      // 5-6.5s: gập Pop-up lộ khay bánh -> 6.5-9s: dừng ngắm bánh -> 9-10s: đóng nắp về 0°
+      const times = [0, 0.45, 1.5, 5.0, 5.5, 6.5, 9.0, 10.0];
+
+      const qClosed = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0));
+      const qLidMid = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(-THREE.MathUtils.degToRad(50), 0, 0)
+      );
+      const qLidOpen = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(-THREE.MathUtils.degToRad(110), 0, 0)
+      );
+
+      const qCarrierFlat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0));
+      const qCarrierUp = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(-THREE.MathUtils.degToRad(107), 0, 0)
+      );
+
+      const qPopFlat = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0));
+      const qPopUp = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0));
+
+      const lidQuats = [qClosed, qLidMid, qLidOpen, qLidOpen, qLidOpen, qLidOpen, qLidOpen, qClosed];
+      const carrierQuats = [
+        qCarrierFlat,
+        qCarrierFlat,
+        qCarrierFlat,
+        qCarrierFlat,
+        qCarrierFlat,
+        qCarrierUp,
+        qCarrierUp,
+        qCarrierFlat
+      ];
+      const popQuats = [qPopFlat, qPopFlat, qPopUp, qPopUp, qPopFlat, qPopFlat, qPopFlat, qPopFlat];
+      const popScales = [
+        [1, 0.035, 0.12],
+        [1, 0.035, 0.12],
+        [1, 1, 1],
+        [1, 1, 1],
+        [1, 0.035, 0.12],
+        [1, 0.035, 0.12],
+        [1, 0.035, 0.12],
+        [1, 0.035, 0.12]
+      ];
+
+      const flattenQuats = (list) => list.flatMap((q) => [q.x, q.y, q.z, q.w]);
+      const flattenVecs = (list) => list.flat();
+
+      return new THREE.AnimationClip("HuePopupBoxCycle", 10, [
+        new THREE.QuaternionKeyframeTrack("LidPivot.quaternion", times, flattenQuats(lidQuats)),
+        new THREE.QuaternionKeyframeTrack("PopupCarrierPivot.quaternion", times, flattenQuats(carrierQuats)),
+        new THREE.QuaternionKeyframeTrack("PopupHingePivot.quaternion", times, flattenQuats(popQuats)),
+        new THREE.VectorKeyframeTrack("PopupHingePivot.scale", times, flattenVecs(popScales))
+      ]);
+    }
+
+    function buildCleanExportModel(boxIndex = currentBoxIndex) {
+      const boxItem = HUE_BOXES[boxIndex] || HUE_BOXES[0];
+      const exportRoot = new THREE.Group();
+      exportRoot.name = "HueGiftBoxExportRoot";
+      // Tỉ lệ thực tế ~30.6 cm bề ngang khi đặt lên bàn qua AR Quick Look
+      exportRoot.scale.setScalar(0.09);
+
+      const materialCache = new Map();
+      const disposableGeos = [];
+      const disposableMats = [];
+
+      function makeCleanMaterial(srcMat) {
+        if (srcMat && materialCache.has(srcMat)) {
+          return materialCache.get(srcMat);
+        }
+
+        let hexColor = 0xf5e6c8;
+        let roughness = 0.55;
+        let metalness = 0.08;
+        let side = THREE.FrontSide;
+        let transparent = false;
+        let opacity = 1;
+
+        if (srcMat === lidTopMat || srcMat === lacquerMat) {
+          hexColor = boxItem.lacquerHex || 0x6b0f1a;
+          roughness = 0.24;
+          metalness = 0.12;
+        } else if (srcMat === goldMat) {
+          hexColor = 0xd4af37;
+          roughness = 0.24;
+          metalness = 0.85;
+        } else if (srcMat === innerPaperMat || srcMat === parchmentMat) {
+          hexColor = 0xf5e6c8;
+          roughness = 0.84;
+          metalness = 0.02;
+          side = srcMat ? srcMat.side : THREE.FrontSide;
+        } else if (srcMat) {
+          hexColor = srcMat.color ? srcMat.color.getHex() : 0x6b0f1a;
+          roughness = typeof srcMat.roughness === "number" ? srcMat.roughness : 0.5;
+          metalness = typeof srcMat.metalness === "number" ? srcMat.metalness : 0.08;
+          side = srcMat.side !== undefined ? srcMat.side : THREE.FrontSide;
+          transparent = Boolean(srcMat.transparent);
+          opacity = typeof srcMat.opacity === "number" ? srcMat.opacity : 1;
+        }
+
+        // Luôn dùng MeshStandardMaterial đơn sắc thuần túy (không CanvasTexture / không map)
+        const cleanMat = new THREE.MeshStandardMaterial({
+          color: hexColor,
+          roughness,
+          metalness,
+          side,
+          transparent,
+          opacity
+        });
+
+        if (srcMat) materialCache.set(srcMat, cleanMat);
+        disposableMats.push(cleanMat);
+        return cleanMat;
+      }
+
+      function clonePureMeshes(srcNode, forceVisible = false) {
+        if (!srcNode) return null;
+
+        // Bỏ qua toàn bộ Line, LineSegments, Points, Light, Camera, Sprite
+        if (
+          srcNode.isLine ||
+          srcNode.isLineSegments ||
+          srcNode.isLineLoop ||
+          srcNode.isPoints ||
+          srcNode.isLight ||
+          srcNode.isCamera ||
+          srcNode.isSprite
+        ) {
+          return null;
+        }
+
+        // Bỏ qua vòng overlay bóng đổ/reticle chứa CanvasTexture
+        if (srcNode === arGroundOverlay) {
+          return null;
+        }
+
+        // Với các khay bánh và mô hình Pop-up theo từng hộp, chỉ xuất hộp đang chọn
+        if (!forceVisible && !srcNode.visible && srcNode !== popupHingePivot) {
+          return null;
+        }
+
+        let cleanNode = null;
+        if (srcNode.isMesh) {
+          if (!srcNode.geometry) return null;
+          const clonedGeo = srcNode.geometry.clone();
+          disposableGeos.push(clonedGeo);
+
+          const cleanMat = Array.isArray(srcNode.material)
+            ? srcNode.material.map((m) => makeCleanMaterial(m))
+            : makeCleanMaterial(srcNode.material);
+
+          cleanNode = new THREE.Mesh(clonedGeo, cleanMat);
+        } else {
+          cleanNode = new THREE.Group();
+        }
+
+        cleanNode.name = srcNode.name || "";
+        cleanNode.position.copy(srcNode.position);
+        cleanNode.quaternion.copy(srcNode.quaternion);
+        cleanNode.scale.copy(srcNode.scale);
+        cleanNode.visible = true;
+
+        for (const child of srcNode.children) {
+          const childClone = clonePureMeshes(child, false);
+          if (childClone) {
+            cleanNode.add(childClone);
+          }
+        }
+        return cleanNode;
+      }
+
+      const cleanBase = clonePureMeshes(baseGroup, true);
+      if (cleanBase) {
+        cleanBase.name = "BaseGroup";
+        exportRoot.add(cleanBase);
+      }
+
+      const cleanLidPivot = clonePureMeshes(lidPivot, true);
+      if (cleanLidPivot) {
+        cleanLidPivot.name = "LidPivot";
+        cleanLidPivot.rotation.set(0, 0, 0);
+        exportRoot.add(cleanLidPivot);
+      }
+
+      const cleanCarrierPivot = clonePureMeshes(popupCarrierPivot, true);
+      if (cleanCarrierPivot) {
+        cleanCarrierPivot.name = "PopupCarrierPivot";
+        cleanCarrierPivot.rotation.set(0, 0, 0);
+
+        // Đảm bảo PopupHingePivot luôn có mặt & ở trạng thái gập ban đầu tại t = 0
+        const hingeIndex = popupCarrierPivot.children.indexOf(popupHingePivot);
+        const targetHinge = cleanCarrierPivot.children.find(
+          (c, idx) => idx === hingeIndex || c.name === "PopupHingePivot"
+        );
+        if (targetHinge) {
+          targetHinge.name = "PopupHingePivot";
+          targetHinge.visible = true;
+          targetHinge.rotation.set(Math.PI / 2, 0, 0);
+          targetHinge.scale.set(1, 0.035, 0.12);
+        }
+        exportRoot.add(cleanCarrierPivot);
+      }
+
+      exportRoot.disposeTempResources = () => {
+        disposableGeos.forEach((g) => g.dispose());
+        disposableMats.forEach((m) => m.dispose());
+      };
+
+      return exportRoot;
+    }
+
+    function prepareQuickLookGLB(boxIndex = currentBoxIndex) {
+      const gen = ++exportGeneration;
+      let cleanModel = null;
+
+      try {
+        cleanModel = buildCleanExportModel(boxIndex);
+        const clip = buildBoxAnimationClip();
+        const exporter = new GLTFExporter();
+
+        exporter.parse(
+          cleanModel,
+          (result) => {
+            if (cleanModel && cleanModel.disposeTempResources) {
+              cleanModel.disposeTempResources();
+            }
+            if (gen !== exportGeneration) return;
+
+            if (!(result instanceof ArrayBuffer)) {
+              const errMsg = "GLTFExporter không trả về dữ liệu nhị phân ArrayBuffer.";
+              quickLookLastError = errMsg;
+              showNotice(`Lỗi xuất .glb: ${errMsg}`, 7000);
+              return;
+            }
+
+            const blob = new Blob([result], { type: "model/gltf-binary" });
+            const newUrl = URL.createObjectURL(blob);
+            const oldUrl = currentGlbBlobUrl;
+            currentGlbBlobUrl = newUrl;
+            isQuickLookModelReady = false;
+            quickLookLastError = null;
+            arQuickLookViewer.src = newUrl;
+
+            if (oldUrl) {
+              setTimeout(() => URL.revokeObjectURL(oldUrl), 4000);
+            }
+          },
+          (err) => {
+            if (cleanModel && cleanModel.disposeTempResources) {
+              cleanModel.disposeTempResources();
+            }
+            if (gen !== exportGeneration) return;
+            const errName = err?.name || "GLTFExportError";
+            const errMsg = err?.message || String(err);
+            quickLookLastError = `${errName}: ${errMsg}`;
+            console.error("[GLTFExporter] Lỗi xuất .glb:", err);
+            showNotice(`Lỗi xuất file .glb (${errName}): ${errMsg}`, 7500);
+          },
+          {
+            binary: true,
+            animations: [clip],
+            onlyVisible: false
+          }
+        );
+      } catch (err) {
+        if (cleanModel && cleanModel.disposeTempResources) {
+          cleanModel.disposeTempResources();
+        }
+        if (gen !== exportGeneration) return;
+        const errName = err?.name || "GLTFBuildError";
+        const errMsg = err?.message || String(err);
+        quickLookLastError = `${errName}: ${errMsg}`;
+        console.error("[GLTFExporter] Ngoại lệ:", err);
+        showNotice(`Lỗi tạo mô hình .glb (${errName}): ${errMsg}`, 7500);
+      }
+    }
+
+    arQuickLookViewer.addEventListener("load", () => {
+      isQuickLookModelReady = true;
+      quickLookLastError = null;
+    });
+
+    arQuickLookViewer.addEventListener("error", (ev) => {
+      isQuickLookModelReady = false;
+      const detail =
+        ev && ev.detail
+          ? ev.detail.type || ev.detail.message || JSON.stringify(ev.detail)
+          : "Không thể giải mã tệp .glb";
+      quickLookLastError = `ModelViewerError: ${detail}`;
+      console.error("[AR Quick Look] model-viewer error:", ev);
+      showNotice(`Lỗi nạp mô hình AR (.glb): ${quickLookLastError}`, 7500);
+    });
+
+    // --- Tương tác cảm ứng & chuột trong chế độ 3D Preview ---
     const raycaster = new THREE.Raycaster();
     const pointerNDC = new THREE.Vector2();
     const activePointers = new Map();
-    const virtualTablePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-    const lastTableHit = new THREE.Vector3();
-    const currTableHit = new THREE.Vector3();
     let gestureMovedOrMulti = false;
-    let arUserScale = 0.72;
-    let prevTwoFingerDist = 0;
-    let prevTwoFingerAngle = 0;
 
     function updatePointerNDC(ev) {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -2114,104 +2450,30 @@
       pointerNDC.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
     }
 
-    function projectPointerToTable(clientX, clientY, outVec) {
-      const rect = renderer.domElement.getBoundingClientRect();
-      const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
-      const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
-
-      // Giữ tia luôn hơi chúc xuống mặt bàn khi kéo lên sát mép trên màn hình
-      if (raycaster.ray.direction.y > -0.09) {
-        raycaster.ray.direction.y = -0.09;
-        raycaster.ray.direction.normalize();
-      }
-      const hit = raycaster.ray.intersectPlane(virtualTablePlane, outVec);
-      if (!hit) {
-        outVec.set(boxRootGroup.position.x, 0, boxRootGroup.position.z);
-        return false;
-      }
-      outVec.x = THREE.MathUtils.clamp(outVec.x, -5.5, 5.5);
-      outVec.z = THREE.MathUtils.clamp(outVec.z, -8.5, 2.2);
-      return true;
-    }
-
-    function initTwoFingerMetrics() {
-      const pts = Array.from(activePointers.values());
-      if (pts.length < 2) return;
-      prevTwoFingerDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-      prevTwoFingerAngle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
-    }
-
-    function syncFloorAndShadowToBox() {
-      floorPlane.position.set(boxRootGroup.position.x, 0, boxRootGroup.position.z);
-      keyLight.target.position.set(boxRootGroup.position.x, 0, boxRootGroup.position.z);
+    function syncFloorAndShadowToBox(posY = 0) {
+      floorPlane.position.set(boxRootGroup.position.x, posY, boxRootGroup.position.z);
+      keyLight.target.position.set(boxRootGroup.position.x, posY, boxRootGroup.position.z);
       keyLight.target.updateMatrixWorld();
     }
 
     renderer.domElement.addEventListener("pointerdown", (ev) => {
+      if (isWebXRActive) return;
       activePointers.set(ev.pointerId, {
         startX: ev.clientX,
-        startY: ev.clientY,
-        x: ev.clientX,
-        y: ev.clientY
+        startY: ev.clientY
       });
-
-      if (activePointers.size > 1) {
-        gestureMovedOrMulti = true;
-        if (isCameraARActive && activePointers.size === 2) {
-          initTwoFingerMetrics();
-        }
-      } else {
-        gestureMovedOrMulti = false;
-        if (isCameraARActive) {
-          projectPointerToTable(ev.clientX, ev.clientY, lastTableHit);
-        }
-      }
+      gestureMovedOrMulti = activePointers.size > 1;
       stageEl.classList.add("is-dragging");
     });
 
     renderer.domElement.addEventListener("pointermove", (ev) => {
+      if (isWebXRActive) return;
       if (activePointers.has(ev.pointerId)) {
         const entry = activePointers.get(ev.pointerId);
-        entry.x = ev.clientX;
-        entry.y = ev.clientY;
         if (Math.hypot(ev.clientX - entry.startX, ev.clientY - entry.startY) > 8) {
           gestureMovedOrMulti = true;
         }
       }
-
-      if (isCameraARActive) {
-        if (activePointers.size === 1 && activePointers.has(ev.pointerId)) {
-          if (projectPointerToTable(ev.clientX, ev.clientY, currTableHit)) {
-            const dx = currTableHit.x - lastTableHit.x;
-            const dz = currTableHit.z - lastTableHit.z;
-            boxRootGroup.position.x = THREE.MathUtils.clamp(boxRootGroup.position.x + dx, -5.0, 5.0);
-            boxRootGroup.position.z = THREE.MathUtils.clamp(boxRootGroup.position.z + dz, -8.0, 2.0);
-            lastTableHit.copy(currTableHit);
-            syncFloorAndShadowToBox();
-          }
-        } else if (activePointers.size === 2) {
-          const pts = Array.from(activePointers.values());
-          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-          const angle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
-
-          if (prevTwoFingerDist > 12 && dist > 12) {
-            arUserScale = THREE.MathUtils.clamp(arUserScale * (dist / prevTwoFingerDist), 0.3, 2.2);
-            boxRootGroup.scale.setScalar(arUserScale);
-          }
-
-          const dAngle = Math.atan2(
-            Math.sin(angle - prevTwoFingerAngle),
-            Math.cos(angle - prevTwoFingerAngle)
-          );
-          boxRootGroup.rotation.y -= dAngle;
-
-          prevTwoFingerDist = dist;
-          prevTwoFingerAngle = angle;
-        }
-        return;
-      }
-
       updatePointerNDC(ev);
       raycaster.setFromCamera(pointerNDC, camera);
       const hits = raycaster.intersectObject(boxRootGroup, true);
@@ -2219,18 +2481,12 @@
     });
 
     function handlePointerRelease(ev) {
+      if (isWebXRActive) return;
       const entry = activePointers.get(ev.pointerId);
       activePointers.delete(ev.pointerId);
-
-      if (isCameraARActive && activePointers.size === 1) {
-        const remaining = Array.from(activePointers.values())[0];
-        projectPointerToTable(remaining.x, remaining.y, lastTableHit);
-      }
-
       if (activePointers.size === 0) {
         stageEl.classList.remove("is-dragging");
       }
-
       if (!gestureMovedOrMulti && entry && activePointers.size === 0) {
         const dist = Math.hypot(ev.clientX - entry.startX, ev.clientY - entry.startY);
         if (dist < 8) {
@@ -2253,18 +2509,6 @@
       }
     });
 
-    renderer.domElement.addEventListener(
-      "wheel",
-      (ev) => {
-        if (!isCameraARActive) return;
-        ev.preventDefault();
-        const factor = ev.deltaY < 0 ? 1.06 : 0.94;
-        arUserScale = THREE.MathUtils.clamp(arUserScale * factor, 0.3, 2.2);
-        boxRootGroup.scale.setScalar(arUserScale);
-      },
-      { passive: false }
-    );
-
     btnToggleAnim.addEventListener("click", () => {
       advanceBoxStep();
     });
@@ -2283,10 +2527,12 @@
       const item = HUE_BOXES[index];
       if (!item) return;
 
+      currentBoxIndex = index;
       boxBadge.textContent = item.badge;
       boxTitle.textContent = item.title;
       boxDesc.textContent = item.desc;
-      arLiveBoxName.textContent = item.subtitleLid;
+      arMiniTitle.textContent = `${item.subtitleLid}:`;
+      arMiniBody.textContent = item.hotspotBody;
       hotspotTitle.textContent = item.hotspotTitle;
       hotspotBody.textContent = item.hotspotBody;
       hotspotCard.classList.remove("hidden");
@@ -2305,6 +2551,8 @@
       boxButtons.forEach((btn, idx) => {
         btn.classList.toggle("active", idx === index);
       });
+
+      prepareQuickLookGLB(index);
     }
 
     boxButtons.forEach((btn) => {
@@ -2313,198 +2561,251 @@
       });
     });
 
+    // Xuất sẵn Blob URL .glb ngay khi tải trang
+    prepareQuickLookGLB(0);
+
     // =========================================================================
-    // CHẾ ĐỘ LIVE CAMERA OVERLAY (Mặt bàn ảo + Bóng đổ + Kéo thả + Parallax)
+    // CHẾ ĐỘ AR KÉP: WEBXR 6DOF HIT-TEST (ANDROID) & AR QUICK LOOK (IPHONE/IPAD)
     // =========================================================================
     const DEFAULT_CAMERA_POS = new THREE.Vector3(3.25, 2.85, 4.4);
     const DEFAULT_CONTROLS_TARGET = new THREE.Vector3(0, 0.45, 0);
-    const AR_BASE_CAMERA_POS = new THREE.Vector3(0, 2.85, 5.15);
-    const AR_BASE_LOOK_AT = new THREE.Vector3(0, 0.25, -0.5);
 
-    let baseOrientBeta = null;
-    let baseOrientGamma = null;
-    let targetParallaxX = 0;
-    let targetParallaxY = 0;
-    let currentParallaxX = 0;
-    let currentParallaxY = 0;
+    // Vòng định vị 3D bám mặt bàn thật cho WebXR Hit-Test
+    const xrReticle = new THREE.Group();
+    xrReticle.matrixAutoUpdate = false;
+    xrReticle.visible = false;
+    const reticleOuterRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.11, 0.145, 36).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xf4d675, side: THREE.DoubleSide })
+    );
+    const reticleInnerDot = new THREE.Mesh(
+      new THREE.CircleGeometry(0.025, 24).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+    );
+    xrReticle.add(reticleOuterRing, reticleInnerDot);
+    scene.add(xrReticle);
 
-    function onDeviceOrientation(ev) {
-      if (!isCameraARActive) return;
-      if (typeof ev.beta !== "number" || typeof ev.gamma !== "number") return;
-
-      if (baseOrientBeta === null || baseOrientGamma === null) {
-        baseOrientBeta = ev.beta;
-        baseOrientGamma = ev.gamma;
-      }
-
-      let rawDx = ev.gamma - baseOrientGamma;
-      let rawDy = ev.beta - baseOrientBeta;
-
-      // Xử lý bù góc khi người dùng xoay ngang màn hình
-      const screenAngle = (window.screen && window.screen.orientation && window.screen.orientation.angle) || 0;
-      if (screenAngle === 90) {
-        const tmp = rawDx;
-        rawDx = -rawDy;
-        rawDy = tmp;
-      } else if (screenAngle === -90 || screenAngle === 270) {
-        const tmp = rawDx;
-        rawDx = rawDy;
-        rawDy = -tmp;
-      }
-
-      const clampedX = THREE.MathUtils.clamp(rawDx, -35, 35);
-      const clampedY = THREE.MathUtils.clamp(rawDy, -35, 35);
-
-      targetParallaxX = (clampedX / 35) * 0.72;
-      targetParallaxY = (clampedY / 35) * 0.45;
-    }
-
-    function resetOrientationParallax() {
-      baseOrientBeta = null;
-      baseOrientGamma = null;
-      targetParallaxX = 0;
-      targetParallaxY = 0;
-      currentParallaxX = 0;
-      currentParallaxY = 0;
-    }
-
-    function applyControlsMode(arActive) {
-      if (arActive) {
-        controls.enabled = false;
-        arGroundOverlay.visible = true;
-        arUserScale = 0.72;
-        boxRootGroup.position.set(0, 0, 0);
-        boxRootGroup.rotation.set(0, 0, 0);
-        boxRootGroup.scale.setScalar(arUserScale);
-        syncFloorAndShadowToBox();
-
-        camera.position.copy(AR_BASE_CAMERA_POS);
-        camera.lookAt(AR_BASE_LOOK_AT);
-      } else {
-        controls.enabled = true;
-        arGroundOverlay.visible = false;
-        boxRootGroup.position.set(0, 0, 0);
-        boxRootGroup.rotation.set(0, 0, 0);
-        boxRootGroup.scale.setScalar(1);
-        syncFloorAndShadowToBox();
-
-        controls.enablePan = false;
-        controls.minDistance = 2.4;
-        controls.maxDistance = 8.5;
-        controls.minPolarAngle = 0.14;
-        controls.maxPolarAngle = Math.PI * 0.48;
-        camera.position.copy(DEFAULT_CAMERA_POS);
-        controls.target.copy(DEFAULT_CONTROLS_TARGET);
-        controls.update();
+    function setArStepChip(text) {
+      if (lastArChipText !== text) {
+        lastArChipText = text;
+        arStepChip.textContent = text;
       }
     }
 
-    function stopCameraAR() {
-      window.removeEventListener("deviceorientation", onDeviceOrientation);
-      resetOrientationParallax();
-
-      if (arMediaStream) {
-        arMediaStream.getTracks().forEach((track) => track.stop());
-        arMediaStream = null;
+    // Ngăn nút bấm DOM Overlay kích hoạt nhầm sự kiện chạm đặt hộp WebXR
+    arOverlayEl.addEventListener("beforexrselect", (ev) => {
+      if (ev.target && ev.target.closest("button, .box-btn, .ar-heritage-mini")) {
+        ev.preventDefault();
       }
-      arCameraVideo.srcObject = null;
-      isCameraARActive = false;
+    });
+
+    function cleanupWebXR() {
+      if (xrHitTestSource) {
+        try {
+          xrHitTestSource.cancel();
+        } catch (_) {}
+        xrHitTestSource = null;
+      }
+      xrSession = null;
+      isWebXRActive = false;
+      isBoxPlacedInXR = false;
+      xrReticle.visible = false;
       document.body.classList.remove("is-ar-active");
 
-      applyControlsMode(false);
+      arGroundOverlay.visible = false;
+      boxRootGroup.visible = true;
+      boxRootGroup.position.set(0, 0, 0);
+      boxRootGroup.rotation.set(0, 0, 0);
+      boxRootGroup.scale.setScalar(1);
+      keyLight.position.set(3.8, 6.4, 4.2);
+      syncFloorAndShadowToBox(0);
+
+      controls.enabled = true;
+      camera.position.copy(DEFAULT_CAMERA_POS);
+      controls.target.copy(DEFAULT_CONTROLS_TARGET);
+      controls.update();
+
       requestAnimationFrame(syncRendererSize);
     }
 
-    async function startCameraAR() {
-      if (isCameraARActive) return;
+    async function stopWebXR() {
+      if (xrSession) {
+        try {
+          await xrSession.end();
+        } catch (err) {
+          console.warn("[WebXR] Lỗi khi kết thúc session:", err);
+          cleanupWebXR();
+        }
+      } else {
+        cleanupWebXR();
+      }
+    }
 
-      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
-        showNotice(
-          "Trình duyệt chưa hỗ trợ mở camera trực tiếp. Vui lòng mở trang qua kết nối bảo mật HTTPS bằng Safari (iPhone) hoặc Chrome (Android)."
-        );
+    function placeBoxAtReticle() {
+      if (!xrReticle.visible) {
+        showNotice("Chưa quét được mặt bàn. Hãy hướng camera xuống mặt bàn đủ sáng rồi chạm lại.", 3800);
         return;
       }
 
-      // Xin quyền cảm biến nghiêng (DeviceOrientation) ngay trong lượt chạm cho iOS Safari 13+
-      let orientationPermPromise = Promise.resolve("granted");
-      if (
-        typeof DeviceOrientationEvent !== "undefined" &&
-        typeof DeviceOrientationEvent.requestPermission === "function"
-      ) {
-        orientationPermPromise = DeviceOrientationEvent.requestPermission().catch((err) => {
-          console.warn("[Live Camera AR] Không thể xin quyền DeviceOrientation:", err);
-          return "denied";
-        });
-      }
+      const hitPos = new THREE.Vector3();
+      const hitQuat = new THREE.Quaternion();
+      const hitScale = new THREE.Vector3();
+      xrReticle.matrix.decompose(hitPos, hitQuat, hitScale);
 
+      const camWorldPos = new THREE.Vector3();
+      camera.getWorldPosition(camWorldPos);
+      const yawToUser = Math.atan2(camWorldPos.x - hitPos.x, camWorldPos.z - hitPos.z);
+
+      boxRootGroup.position.copy(hitPos);
+      boxRootGroup.rotation.set(0, yawToUser, 0);
+      boxRootGroup.scale.setScalar(0.09); // ~30.6 cm thực tế trên mặt bàn
+      boxRootGroup.visible = true;
+      arGroundOverlay.visible = false;
+
+      keyLight.position.set(hitPos.x + 1.2, hitPos.y + 2.6, hitPos.z + 1.4);
+      syncFloorAndShadowToBox(hitPos.y);
+
+      isBoxPlacedInXR = true;
+      xrReticle.visible = false;
+      setArStepChip("✨ Đã cố định hộp trên mặt bàn! Bấm nút bên dưới để mở quà 3 bước");
+    }
+
+    async function startWebXRSession() {
       const originalBtnHtml = btnAR.innerHTML;
       btnAR.disabled = true;
-      btnAR.textContent = "⏳ Đang mở camera sau...";
+      btnAR.textContent = "⏳ Đang khởi động WebXR AR...";
 
       try {
-        let stream = null;
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: "environment" },
-            audio: false
-          });
-        } catch (primaryErr) {
-          if (
-            primaryErr &&
-            (primaryErr.name === "OverconstrainedError" || primaryErr.name === "NotFoundError")
-          ) {
-            stream = await navigator.mediaDevices.getUserMedia({
-              video: true,
-              audio: false
-            });
+        const session = await navigator.xr.requestSession("immersive-ar", {
+          requiredFeatures: ["hit-test"],
+          optionalFeatures: ["dom-overlay"],
+          domOverlay: { root: arOverlayEl }
+        });
+
+        xrSession = session;
+        isWebXRActive = true;
+        isBoxPlacedInXR = false;
+        controls.enabled = false;
+        arGroundOverlay.visible = false;
+        boxRootGroup.visible = false;
+
+        session.addEventListener("end", cleanupWebXR);
+        session.addEventListener("select", () => {
+          if (!isWebXRActive) return;
+          if (!isBoxPlacedInXR) {
+            placeBoxAtReticle();
           } else {
-            throw primaryErr;
+            advanceBoxStep();
           }
-        }
+        });
 
-        arMediaStream = stream;
-        arCameraVideo.muted = true;
-        arCameraVideo.playsInline = true;
-        arCameraVideo.srcObject = stream;
-        try {
-          await arCameraVideo.play();
-        } catch (playErr) {
-          console.warn("[Live Camera AR] Video play() cảnh báo:", playErr);
-        }
+        renderer.xr.setReferenceSpaceType("local");
+        await renderer.xr.setSession(session);
 
-        isCameraARActive = true;
+        const viewerSpace = await session.requestReferenceSpace("viewer");
+        xrHitTestSource = await session.requestHitTestSource({ space: viewerSpace });
+
         document.body.classList.add("is-ar-active");
-        resetOrientationParallax();
-        applyControlsMode(true);
         updateStepUI();
-        requestAnimationFrame(syncRendererSize);
-
-        const orientPerm = await orientationPermPromise;
-        if (isCameraARActive && orientPerm === "granted") {
-          window.addEventListener("deviceorientation", onDeviceOrientation);
-        }
+        setArStepChip("🎯 Hướng camera vào mặt bàn thật, chạm để đặt hộp");
       } catch (err) {
-        console.error("[Live Camera AR] Không thể bật camera:", err);
-        stopCameraAR();
-        if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
-          showNotice("Bạn đã từ chối quyền Camera. Vui lòng cấp quyền Camera trong trình duyệt rồi thử lại.");
-        } else {
-          showNotice("Không thể mở camera sau trên thiết bị này. Vui lòng kiểm tra quyền Camera và kết nối HTTPS.");
-        }
+        const errName = err?.name || "WebXRError";
+        const errMsg = err?.message || String(err);
+        console.error("[WebXR 6DoF] Lỗi khởi tạo AR:", err);
+        cleanupWebXR();
+        showNotice(`Không thể bật WebXR 6DoF (${errName}): ${errMsg}`, 8000);
       } finally {
         btnAR.disabled = false;
         btnAR.innerHTML = originalBtnHtml;
       }
     }
 
-    btnAR.addEventListener("click", startCameraAR);
-    btnArExit.addEventListener("click", stopCameraAR);
-    window.addEventListener("pagehide", stopCameraAR);
+    function triggerQuickLookAR() {
+      if (quickLookLastError) {
+        showNotice(`Không thể mở AR Quick Look (${quickLookLastError})`, 8000);
+        return;
+      }
+      if (!arQuickLookViewer || !currentGlbBlobUrl || !arQuickLookViewer.src) {
+        showNotice("Mô hình .glb đang được chuẩn bị, vui lòng đợi 1 giây rồi bấm lại.", 4500);
+        return;
+      }
+      if (typeof arQuickLookViewer.activateAR !== "function") {
+        showNotice(
+          "Lỗi: Thư viện <model-viewer> chưa sẵn sàng (không có activateAR). Kiểm tra kết nối mạng và tải lại trang.",
+          7500
+        );
+        return;
+      }
+
+      try {
+        const result = arQuickLookViewer.activateAR();
+        if (result && typeof result.catch === "function") {
+          result.catch((err) => {
+            const errName = err?.name || "QuickLookError";
+            const errMsg = err?.message || String(err);
+            console.error("[AR Quick Look] activateAR rejected:", err);
+            showNotice(`Lỗi mở AR Quick Look (${errName}): ${errMsg}`, 8000);
+          });
+        }
+
+        if (!isQuickLookModelReady) {
+          showNotice("Đang nạp mô hình .glb vào Apple AR Quick Look...", 3500);
+        } else if (!arQuickLookViewer.canActivateAR) {
+          showNotice(
+            "Trình duyệt này không hỗ trợ AR Quick Look hoặc WebXR (canActivateAR = false). Hãy mở bằng Safari trên iPhone/iPad hoặc Chrome trên Android qua HTTPS.",
+            7500
+          );
+        }
+      } catch (err) {
+        const errName = err?.name || "QuickLookException";
+        const errMsg = err?.message || String(err);
+        console.error("[AR Quick Look] activateAR threw:", err);
+        showNotice(`Lỗi mở AR Quick Look (${errName}): ${errMsg}`, 8000);
+      }
+    }
+
+    async function launchWebXROrQuickLook() {
+      try {
+        const hasWebXR =
+          navigator.xr && (await navigator.xr.isSessionSupported("immersive-ar").catch(() => false));
+        if (hasWebXR === true) {
+          await startWebXRSession();
+        } else {
+          triggerQuickLookAR();
+        }
+      } catch (err) {
+        const errName = err?.name || "ARCheckError";
+        const errMsg = err?.message || String(err);
+        console.error("[AR Launch] Lỗi kiểm tra AR:", err);
+        showNotice(`Lỗi khởi động AR (${errName}): ${errMsg}`, 8000);
+      }
+    }
+
+    btnAR.addEventListener("click", () => {
+      if (isWebXRActive) return;
+      // Trên iPhone/iPad Safari (không có navigator.xr), gọi đồng bộ ngay trong click event để giữ user gesture
+      if (!navigator.xr) {
+        triggerQuickLookAR();
+        return;
+      }
+      launchWebXROrQuickLook();
+    });
+
+    btnArExit.addEventListener("click", stopWebXR);
+
+    btnArReposition.addEventListener("click", () => {
+      if (!isWebXRActive) return;
+      isBoxPlacedInXR = false;
+      boxRootGroup.visible = false;
+      setArStepChip("🎯 Hướng camera vào mặt bàn mới, chạm để đặt lại hộp");
+    });
+
+    window.addEventListener("pagehide", stopWebXR);
 
     // --- Chiếu Hotspot 3D lên tọa độ 2D trên màn hình thường ---
     const hotspotWorldVec = new THREE.Vector3();
     function updateHotspotScreenPosition() {
-      if (isCameraARActive) return;
+      if (isWebXRActive) return;
       const targetY = currentStep === 1 ? 1.32 : 0.78;
       const targetX = currentStep === 1 ? 0.0 : 1.05;
       const targetZ = currentStep === 1 ? 0.08 : -0.58;
@@ -2521,7 +2822,7 @@
       hotspotAnchor.style.opacity = hotspotWorldVec.z < 1 ? "1" : "0";
     }
 
-    // --- Vòng lặp render chung cho cả 3D Preview và Live Camera Overlay AR ---
+    // --- Vòng lặp render chung cho cả 3D Preview và WebXR 6DoF ---
     const clock = new THREE.Clock();
 
     function moveTowards(val, target, maxDelta) {
@@ -2529,10 +2830,28 @@
       return val + Math.sign(target - val) * maxDelta;
     }
 
-    function animate() {
-      requestAnimationFrame(animate);
+    function animate(_timestamp, xrFrame) {
       const dt = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.elapsedTime;
+
+      // Cập nhật Hit-Test Reticle bám mặt bàn thật trong phiên WebXR 6DoF
+      if (isWebXRActive && xrFrame && !isBoxPlacedInXR && xrHitTestSource) {
+        const referenceSpace = renderer.xr.getReferenceSpace();
+        if (referenceSpace) {
+          const hitResults = xrFrame.getHitTestResults(xrHitTestSource);
+          if (hitResults.length > 0) {
+            const pose = hitResults[0].getPose(referenceSpace);
+            if (pose) {
+              xrReticle.visible = true;
+              xrReticle.matrix.fromArray(pose.transform.matrix);
+              setArStepChip("🎯 Đã nhận diện mặt bàn! Chạm màn hình để đặt hộp bánh");
+            }
+          } else {
+            xrReticle.visible = false;
+            setArStepChip("🎯 Di chuyển chậm camera quanh mặt bàn để quét mặt phẳng...");
+          }
+        }
+      }
 
       // Cập nhật động học 3 nhịp đóng/mở nắp & pop-up
       let changed = false;
@@ -2541,19 +2860,16 @@
       const prevCarrier = carrierProg;
 
       if (currentStep === 0) {
-        // Đóng nắp và hạ tấm đỡ đồng bộ để không chạm nắp
         popProg = moveTowards(popProg, 0, dt * 3.2);
         carrierProg = moveTowards(carrierProg, 0, dt * 1.6);
         lidProg = moveTowards(lidProg, 0, dt * 1.45);
       } else if (currentStep === 1) {
-        // Bước 1: Mở nắp 110°, giữ tấm đỡ nằm ngang che khay bánh, bật dựng Pop-up
         lidProg = moveTowards(lidProg, 1, dt * 1.45);
         carrierProg = moveTowards(carrierProg, 0, dt * 2.2);
         if (lidProg > 0.28) {
           popProg = moveTowards(popProg, 1, dt * 1.65);
         }
       } else if (currentStep === 2) {
-        // Bước 2: Gập phẳng Pop-up xuống tấm đỡ rồi gập áp sát vào mặt trong nắp đang mở 110°
         lidProg = moveTowards(lidProg, 1, dt * 1.45);
         popProg = moveTowards(popProg, 0, dt * 3.2);
         if (popProg < 0.35) {
@@ -2587,18 +2903,7 @@
         fl.obj.position.y = fl.baseY + activeMotion * 0.018 * Math.sin(elapsed * 2.0 + fl.phase);
       });
 
-      if (isCameraARActive) {
-        const lerpAlpha = Math.min(1, dt * 7.0);
-        currentParallaxX = THREE.MathUtils.lerp(currentParallaxX, targetParallaxX, lerpAlpha);
-        currentParallaxY = THREE.MathUtils.lerp(currentParallaxY, targetParallaxY, lerpAlpha);
-
-        camera.position.set(
-          AR_BASE_CAMERA_POS.x + currentParallaxX,
-          AR_BASE_CAMERA_POS.y + currentParallaxY,
-          AR_BASE_CAMERA_POS.z
-        );
-        camera.lookAt(AR_BASE_LOOK_AT);
-      } else {
+      if (!renderer.xr.isPresenting) {
         controls.update();
       }
 
@@ -2606,11 +2911,12 @@
       updateHotspotScreenPosition();
     }
 
-    animate();
+    renderer.setAnimationLoop(animate);
 
     function syncRendererSize() {
-      const w = isCameraARActive ? window.innerWidth : stageEl.clientWidth;
-      const h = isCameraARActive ? window.innerHeight : stageEl.clientHeight;
+      if (renderer.xr.isPresenting) return;
+      const w = stageEl.clientWidth;
+      const h = stageEl.clientHeight;
       if (!w || !h) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
