@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Tinh Hoa Bánh Mứt Cố Đô Huế — Web AR</title>
+
+  <!-- Nạp thư viện @google/model-viewer chính thức từ Google Hosted Libraries -->
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
+
+  <!-- Phông chữ tiếng Việt mang âm hưởng cung đình & hiện đại -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --hue-burgundy: #58131e;
+      --hue-burgundy-dark: #350911;
+      --hue-gold: #d4af37;
+      --hue-gold-bright: #f4d675;
+      --hue-cream: #fbf6ec;
+      --hue-parchment: #f3ead7;
+      --hue-ink: #2b181b;
+      --hue-muted: #6c4f53;
+      --card-shadow: 0 18px 42px rgba(45, 10, 17, 0.16);
+      --radius-lg: 22px;
+      --radius-md: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+      color: var(--hue-ink);
+      background:
+        radial-gradient(circle at 12% 10%, rgba(212, 175, 55, 0.14), transparent 38%),
+        radial-gradient(circle at 88% 15%, rgba(88, 19, 30, 0.10), transparent 40%),
+        linear-gradient(180deg, var(--hue-cream) 0%, #f5ebd8 100%);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Thanh tiêu đề cung đình Huế */
+    .topbar {
+      background: linear-gradient(135deg, var(--hue-burgundy-dark) 0%, var(--hue-burgundy) 100%);
+      color: var(--hue-cream);
+      padding: 14px 20px;
+      border-bottom: 2px solid var(--hue-gold);
+      box-shadow: 0 6px 20px rgba(40, 8, 14, 0.24);
+    }
+
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-seal {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      border: 1.5px solid var(--hue-gold);
+      background: radial-gradient(circle at 30% 30%, #7d1d2d, #3a0a12);
+      display: grid;
+      place-items: center;
+      font-family: "Playfair Display", serif;
+      font-weight: 700;
+      color: var(--hue-gold-bright);
+      font-size: 1.2rem;
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      font-family: "Playfair Display", serif;
+      font-size: clamp(1.1rem, 2.2vw, 1.5rem);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: var(--hue-gold-bright);
+    }
+
+    .brand p {
+      font-size: 0.82rem;
+      color: rgba(251, 246, 236, 0.85);
+      margin-top: 2px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(244, 214, 117, 0.45);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 0.8rem;
+      color: var(--hue-gold-bright);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 0 4px rgba(74, 222, 128, 0.22);
+      transition: background 0.25s ease;
+    }
+
+    .status-dot.paused {
+      background: var(--hue-gold);
+      box-shadow: 0 0 0 4px rgba(212, 175, 55, 0.22);
+    }
+
+    /* Khu vực trình diễn chính */
+    main {
+      width: 100%;
+      max-width: 1120px;
+      margin: 18px auto 26px;
+      padding: 0 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      flex: 1;
+    }
+
+    .stage-card {
+      position: relative;
+      background: linear-gradient(160deg, #fffdf8 0%, #f6ecd8 100%);
+      border: 1.5px solid rgba(212, 175, 55, 0.55);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--card-shadow);
+      overflow: hidden;
+    }
+
+    .stage-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 16px 20px 10px;
+      border-bottom: 1px dashed rgba(88, 19, 30, 0.14);
+      flex-wrap: wrap;
+    }
+
+    .box-badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--hue-burgundy);
+      background: rgba(212, 175, 55, 0.22);
+      border: 1px solid rgba(212, 175, 55, 0.55);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+
+    .stage-header h2 {
+      font-family: "Playfair Display", serif;
+      font-size: clamp(1.3rem, 2.5vw, 1.8rem);
+      color: var(--hue-burgundy);
+    }
+
+    .stage-subtitle {
+      font-size: 0.9rem;
+      color: var(--hue-muted);
+      margin-top: 4px;
+      max-width: 680px;
+      line-height: 1.45;
+    }
+
+    .viewer-wrap {
+      position: relative;
+      width: 100%;
+      height: min(56vh, 520px);
+      min-height: 360px;
+      background:
+        radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.96) 0%, rgba(242, 229, 204, 0.92) 70%, rgba(230, 211, 177, 0.95) 100%);
+    }
+
+    model-viewer {
+      width: 100%;
+      height: 100%;
+      --poster-color: transparent;
+      /* Ẩn nút AR mặc định để sử dụng nút bấm tiếng Việt đồng bộ */
+      --ar-button-display: none;
+    }
+
+    /* Hotspot giới thiệu di sản Huế */
+    .hotspot-btn {
+      position: relative;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2.5px solid #fff8e7;
+      background: radial-gradient(circle at 35% 35%, var(--hue-gold-bright), var(--hue-burgundy));
+      box-shadow: 0 4px 14px rgba(53, 9, 17, 0.45);
+      cursor: pointer;
+      transition: transform 0.2s ease;
+    }
+
+    .hotspot-btn::after {
+      content: "";
+      position: absolute;
+      inset: -6px;
+      border-radius: 50%;
+      border: 2px solid rgba(212, 175, 55, 0.75);
+      animation: hotspotPulse 2s infinite ease-out;
+      pointer-events: none;
+    }
+
+    .hotspot-btn:hover {
+      transform: scale(1.12);
+    }
+
+    @keyframes hotspotPulse {
+      0% {
+        transform: scale(0.85);
+        opacity: 0.9;
+      }
+      100% {
+        transform: scale(1.55);
+        opacity: 0;
+      }
+    }
+
+    .hotspot-card {
+      position: absolute;
+      left: 36px;
+      top: -12px;
+      width: min(290px, 68vw);
+      background: rgba(53, 9, 17, 0.92);
+      backdrop-filter: blur(10px);
+      color: var(--hue-cream);
+      border: 1px solid rgba(244, 214, 117, 0.65);
+      border-radius: 14px;
+      padding: 12px 14px;
+      text-align: left;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+      pointer-events: auto;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .hotspot-card.hidden {
+      opacity: 0;
+      transform: translateY(6px);
+      pointer-events: none;
+    }
+
+    .hotspot-card-tag {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--hue-gold-bright);
+      font-weight: 700;
+      margin-bottom: 4px;
+      display: block;
+    }
+
+    .hotspot-card h3 {
+      font-family: "Playfair Display", serif;
+      font-size: 0.98rem;
+      color: #fff;
+      margin-bottom: 5px;
+    }
+
+    .hotspot-card p {
+      font-size: 0.78rem;
+      line-height: 1.45;
+      color: rgba(251, 246, 236, 0.9);
+    }
+
+    /* Thanh nút chức năng chính */
+    .action-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 14px 18px;
+      background: rgba(255, 251, 242, 0.92);
+      border-top: 1px solid rgba(88, 19, 30, 0.1);
+      flex-wrap: wrap;
+    }
+
+    .btn-primary-ar {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 12px 22px;
+      border-radius: 999px;
+      border: 1.5px solid var(--hue-gold);
+      background: linear-gradient(135deg, #741827 0%, var(--hue-burgundy-dark) 100%);
+      color: var(--hue-gold-bright);
+      font-family: inherit;
+      font-size: 0.94rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(88, 19, 30, 0.28);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+    }
+
+    .btn-primary-ar:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.08);
+      box-shadow: 0 12px 24px rgba(88, 19, 30, 0.34);
+    }
+
+    .btn-secondary-anim {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 12px 20px;
+      border-radius: 999px;
+      border: 1.5px solid var(--hue-burgundy);
+      background: #fff9ee;
+      color: var(--hue-burgundy);
+      font-family: inherit;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+    }
+
+    .btn-secondary-anim:hover {
+      background: var(--hue-parchment);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary-anim.is-paused {
+      background: rgba(212, 175, 55, 0.22);
+      border-color: #9e7814;
+    }
+
+    /* Toast thông báo trạng thái AR / Animation */
+    .ar-notice {
+      position: absolute;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      background: rgba(53, 9, 17, 0.92);
+      color: var(--hue-cream);
+      border: 1px solid var(--hue-gold);
+      border-radius: 12px;
+      padding: 10px 16px;
+      font-size: 0.82rem;
+      max-width: min(92%, 480px);
+      text-align: center;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      z-index: 10;
+    }
+
+    .ar-notice.show {
+      opacity: 1;
+    }
+
+    /* Bộ 4 nút chuyển đổi 4 hộp bánh mứt Huế bên dưới */
+    .switcher-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .switcher-label {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--hue-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding-left: 4px;
+    }
+
+    .box-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .box-btn {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      border: 1.5px solid rgba(88, 19, 30, 0.16);
+      background: rgba(255, 253, 248, 0.92);
+      color: var(--hue-ink);
+      text-align: left;
+      cursor: pointer;
+      font-family: inherit;
+      box-shadow: 0 6px 16px rgba(45, 10, 17, 0.06);
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+    }
+
+    .box-btn:hover {
+      transform: translateY(-2px);
+      border-color: var(--hue-gold);
+      box-shadow: 0 10px 22px rgba(45, 10, 17, 0.12);
+    }
+
+    .box-btn.active {
+      background: linear-gradient(145deg, var(--hue-burgundy) 0%, var(--hue-burgundy-dark) 100%);
+      color: var(--hue-cream);
+      border-color: var(--hue-gold);
+      box-shadow: 0 12px 26px rgba(53, 9, 17, 0.25);
+    }
+
+    .box-btn-head {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .box-num {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(212, 175, 55, 0.2);
+      color: var(--hue-burgundy);
+    }
+
+    .box-btn.active .box-num {
+      background: rgba(244, 214, 117, 0.2);
+      color: var(--hue-gold-bright);
+    }
+
+    .box-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.65);
+    }
+
+    .box-name {
+      font-family: "Playfair Display", serif;
+      font-size: 1.04rem;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+
+    .box-origin {
+      font-size: 0.78rem;
+      color: var(--hue-muted);
+      line-height: 1.35;
+    }
+
+    .box-btn.active .box-origin {
+      color: rgba(251, 246, 236, 0.82);
+    }
+
+    footer {
+      text-align: center;
+      padding: 12px 16px 20px;
+      font-size: 0.78rem;
+      color: var(--hue-muted);
+    }
+
+    @media (max-width: 860px) {
+      .box-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .hotspot-card {
+        left: -110px;
+        top: 36px;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .viewer-wrap {
+        height: 48vh;
+        min-height: 310px;
+      }
+      .action-bar button {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-seal" aria-hidden="true">Huế</div>
+        <div>
+          <h1>Tinh Hoa Bánh Mứt Cố Đô Huế</h1>
+          <p>Trải nghiệm hộp quà Pop-up 3D &amp; Thực tế tăng cường Web AR</p>
+        </div>
+      </div>
+      <div class="status-pill" id="anim-status-pill">
+        <span class="status-dot" id="anim-status-dot"></span>
+        <span id="anim-status-text">Animation đang chạy</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage-card" aria-label="Trình xem mô hình 3D và AR">
+      <div class="stage-header">
+        <div>
+          <span class="box-badge" id="box-badge">Hộp Quà 01 / 04 • Ngự Phẩm Kinh Kỳ</span>
+          <h2 id="box-title">Mứt Gừng Tuần</h2>
+          <p class="stage-subtitle" id="box-desc">
+            Gừng Tuần trồng bên bờ sông Hương ấm nồng dịu nhẹ, sên đường cát trắng tạo nên thức mứt dẻo thơm tiến Vua mỗi độ xuân về.
+          </p>
+        </div>
+      </div>
+
+      <div class="viewer-wrap">
+        <!--
+          Mô hình 3D chạy sẵn sử dụng link GLB mẫu chính thức của Google (modelviewer.dev).
+          Khi có file .glb hộp bánh thật, chỉ cần thay đường dẫn trong mảng HUE_BOXES bên dưới.
+        -->
+        <model-viewer
+          id="hue-model-viewer"
+          src="https://modelviewer.dev/shared-assets/models/RobotExpressive.glb"
+          animation-name="Wave"
+          autoplay
+          ar
+          ar-modes="webxr scene-viewer quick-look"
+          ar-scale="auto"
+          camera-controls
+          touch-action="pan-y"
+          shadow-intensity="1.2"
+          tone-mapping="aces"
+          exposure="1.05"
+          environment-image="neutral"
+          alt="Mô hình 3D tương tác giới thiệu bộ 4 món bánh mứt Huế">
+
+          <!-- Slot AR chuẩn của model-viewer để hỗ trợ tối đa trên mọi trình duyệt di động -->
+          <button slot="ar-button" id="ar-slot-fallback" tabindex="-1" aria-hidden="true"></button>
+
+          <!-- 1 điểm chạm thông tin (Hotspot) giới thiệu di sản Huế -->
+          <button
+            class="hotspot-btn"
+            id="heritage-hotspot"
+            slot="hotspot-heritage"
+            data-position="0m 1.3m 0.3m"
+            data-normal="0m 0.3m 1m"
+            aria-label="Điểm chạm thông tin di sản Huế">
+            <div class="hotspot-card" id="hotspot-card">
+              <span class="hotspot-card-tag">✦ Điểm chạm Di sản Cố Đô</span>
+              <h3 id="hotspot-title">Làng Gừng Tuần &amp; Nét Ẩm Thực Hoàng Gia</h3>
+              <p id="hotspot-body">
+                Từ thế kỷ XIX, gừng trồng ở vùng đất phù sa ngã ba Tuần nổi tiếng ít xơ, thơm cay thanh tao, thường được chọn dâng tiến vào Nội thành Huế.
+              </p>
+            </div>
+          </button>
+        </model-viewer>
+
+        <div class="ar-notice" id="ar-notice" role="status" aria-live="polite"></div>
+      </div>
+
+      <div class="action-bar">
+        <button type="button" class="btn-primary-ar" id="btn-ar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+            <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+            <line x1="12" y1="22.08" x2="12" y2="12"/>
+          </svg>
+          Đặt hộp bánh ra đời thật (AR)
+        </button>
+
+        <button type="button" class="btn-secondary-anim" id="btn-toggle-anim">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="6" y="4" width="4" height="16" rx="1"/>
+            <rect x="14" y="4" width="4" height="16" rx="1"/>
+          </svg>
+          Mở / Đóng nắp Pop-up
+        </button>
+      </div>
+    </section>
+
+    <!-- 4 nút chuyển đổi giữa 4 hộp bánh bên dưới -->
+    <section class="switcher-section" aria-label="Chuyển đổi 4 hộp bánh mứt Huế">
+      <div class="switcher-label">Chọn hộp đặc sản Cố Đô để khám phá (4 hộp)</div>
+      <div class="box-grid" id="box-grid">
+        <button type="button" class="box-btn active" data-index="0">
+          <div class="box-btn-head">
+            <span class="box-num">Hộp 01</span>
+            <span class="box-swatch" style="background: #d97706;"></span>
+          </div>
+          <span class="box-name">Mứt Gừng Tuần</span>
+          <span class="box-origin">Ấm nồng vị gừng đất Tuần bên dòng Hương</span>
+        </button>
+
+        <button type="button" class="box-btn" data-index="1">
+          <div class="box-btn-head">
+            <span class="box-num">Hộp 02</span>
+            <span class="box-swatch" style="background: #b91c1c;"></span>
+          </div>
+          <span class="box-name">Bánh In Ngũ Sắc</span>
+          <span class="box-origin">Phúc - Lộc - Thọ ngũ hành cung đình</span>
+        </button>
+
+        <button type="button" class="box-btn" data-index="2">
+          <div class="box-btn-head">
+            <span class="box-num">Hộp 03</span>
+            <span class="box-swatch" style="background: #ca8a04;"></span>
+          </div>
+          <span class="box-name">Mè Xửng Huế</span>
+          <span class="box-origin">Dẻo thơm mạch nha, đậu phộng &amp; mè rang</span>
+        </button>
+
+        <button type="button" class="box-btn" data-index="3">
+          <div class="box-btn-head">
+            <span class="box-num">Hộp 04</span>
+            <span class="box-swatch" style="background: #0f766e;"></span>
+          </div>
+          <span class="box-name">Mứt Sen Tịnh Tâm</span>
+          <span class="box-origin">Hạt sen trắng hồ Tịnh Tâm thanh khiết</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Mẹo: Xoay 360° hoặc chụm ngón tay để thu phóng mô hình • Chạm vào chấm vàng trên mô hình để ẩn/hiện thẻ Di sản Huế • Mở trên điện thoại (Android/iOS) để dùng AR camera sau.
+  </footer>
+
+  <script type="module">
+    const HUE_BOXES = [
+      {
+        badge: "Hộp Quà 01 / 04 • Ngự Phẩm Kinh Kỳ",
+        title: "Mứt Gừng Tuần",
+        desc: "Gừng Tuần trồng bên bờ sông Hương ấm nồng dịu nhẹ, sên đường cát trắng tạo nên thức mứt dẻo thơm tiến Vua mỗi độ xuân về.",
+        src: "https://modelviewer.dev/shared-assets/models/RobotExpressive.glb",
+        animationName: "Wave",
+        hotspotTitle: "Làng Gừng Tuần & Nét Ẩm Thực Hoàng Gia",
+        hotspotBody: "Từ thế kỷ XIX, gừng trồng ở vùng đất phù sa ngã ba Tuần nổi tiếng ít xơ, thơm cay thanh tao, thường được chọn dâng tiến vào Nội thành Huế."
+      },
+      {
+        badge: "Hộp Quà 02 / 04 • Lễ Vật Cung Đình",
+        title: "Bánh In Ngũ Sắc",
+        desc: "Bánh in bột đậu xanh, bột nếp bọc giấy ngũ sắc tượng trưng ngũ hành, chạm nổi chữ Thọ tinh xảo trong nghi lễ truyền thống Huế.",
+        src: "https://modelviewer.dev/shared-assets/models/Horse.glb",
+        animationName: "horse_A_",
+        hotspotTitle: "Nghệ Thuật Khuôn Chạm & Ngũ Sắc Cố Đô",
+        hotspotBody: "Năm sắc giấy bọc Kim - Mộc - Thủy - Hỏa - Thổ phản ánh triết lý hài hòa âm dương, là lễ phẩm không thể thiếu trên bàn thờ gia tiên xứ Huế."
+      },
+      {
+        badge: "Hộp Quà 03 / 04 • Quà Quê Kinh Đô",
+        title: "Mè Xửng Huế",
+        desc: "Sự hòa quyện giữa mạch nha dẻo ngọt, đậu phộng giòn bùi và mè rang vàng óng, đậm chất tinh tế bên chén trà sen thanh nhã.",
+        src: "https://modelviewer.dev/shared-assets/models/soldier.glb",
+        animationName: "Walk",
+        hotspotTitle: "Hương Vị Trăm Năm Phố Cổ Bao Vinh",
+        hotspotBody: "Mè xửng ra đời từ sự giao thoa văn hóa ẩm thực vùng đất Thuận Hóa, trở thành biểu tượng quà tặng mang hồn cốt dịu dàng của người Huế."
+      },
+      {
+        badge: "Hộp Quà 04 / 04 • Bát Trân Tiến Vua",
+        title: "Mứt Sen Tịnh Tâm",
+        desc: "Hạt sen trắng hồ Tịnh Tâm bở bùi, sên đường phèn giữ trọn vị ngọt thanh và hương thơm thuần khiết của chốn kinh kỳ.",
+        src: "https://modelviewer.dev/shared-assets/models/RobotExpressive.glb",
+        animationName: "Dance",
+        hotspotTitle: "Hồ Tịnh Tâm & Sen Trắng Kinh Thành",
+        hotspotBody: "Hồ Tịnh Tâm xưa là nơi ngự uyển triều Nguyễn; hạt sen nơi đây nổi tiếng trắng ngần, nấu mau bở, được xếp vào hàng ngự thiện tiến Vua."
+      }
+    ];
+
+    const modelViewer = document.getElementById("hue-model-viewer");
+    const boxBadge = document.getElementById("box-badge");
+    const boxTitle = document.getElementById("box-title");
+    const boxDesc = document.getElementById("box-desc");
+    const hotspotBtn = document.getElementById("heritage-hotspot");
+    const hotspotCard = document.getElementById("hotspot-card");
+    const hotspotTitle = document.getElementById("hotspot-title");
+    const hotspotBody = document.getElementById("hotspot-body");
+    const btnAR = document.getElementById("btn-ar");
+    const btnToggleAnim = document.getElementById("btn-toggle-anim");
+    const statusDot = document.getElementById("anim-status-dot");
+    const statusText = document.getElementById("anim-status-text");
+    const arNotice = document.getElementById("ar-notice");
+    const boxButtons = document.querySelectorAll(".box-btn");
+
+    let isAnimating = true;
+    let noticeTimer = null;
+
+    function showNotice(message) {
+      arNotice.textContent = message;
+      arNotice.classList.add("show");
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => {
+        arNotice.classList.remove("show");
+      }, 4200);
+    }
+
+    function syncAnimationUI(playing) {
+      isAnimating = playing;
+      if (playing) {
+        statusDot.classList.remove("paused");
+        statusText.textContent = "Animation đang chạy";
+        btnToggleAnim.classList.remove("is-paused");
+      } else {
+        statusDot.classList.add("paused");
+        statusText.textContent = "Animation đang tạm dừng";
+        btnToggleAnim.classList.add("is-paused");
+      }
+    }
+
+    // Tự động căn chỉnh vị trí Hotspot theo kích thước thật của từng file GLB
+    function placeHotspotOnModel() {
+      try {
+        const center = modelViewer.getBoundingBoxCenter();
+        const size = modelViewer.getDimensions();
+        const posX = center.x.toFixed(3);
+        const posY = (center.y + size.y * 0.22).toFixed(3);
+        const posZ = (center.z + size.z * 0.24).toFixed(3);
+
+        modelViewer.updateHotspot({
+          name: "hotspot-heritage",
+          position: `${posX}m ${posY}m ${posZ}m`,
+          normal: "0m 0.35m 1m"
+        });
+      } catch (err) {
+        // Bỏ qua nếu mô hình chưa sẵn sàng kích thước
+      }
+    }
+
+    modelViewer.addEventListener("load", () => {
+      placeHotspotOnModel();
+      const animations = modelViewer.availableAnimations || [];
+      if (animations.length > 0 && isAnimating) {
+        modelViewer.play();
+      }
+    });
+
+    // Chạm vào hotspot để ẩn/hiện thẻ thông tin Di sản Huế
+    hotspotBtn.addEventListener("click", (ev) => {
+      // Nếu người dùng bấm vào bên trong card thì không tự đóng ngoài ý muốn
+      if (ev.target.closest("#hotspot-card")) return;
+      hotspotCard.classList.toggle("hidden");
+    });
+
+    // Nút 'Mở / Đóng nắp Pop-up' để chạy/dừng animation
+    btnToggleAnim.addEventListener("click", () => {
+      const animations = modelViewer.availableAnimations || [];
+      if (animations.length === 0) {
+        showNotice("Mô hình hiện tại chưa có animation sẵn.");
+        return;
+      }
+
+      if (modelViewer.paused) {
+        modelViewer.play();
+        syncAnimationUI(true);
+        showNotice("Đã mở nắp Pop-up (đang chạy animation).");
+      } else {
+        modelViewer.pause();
+        syncAnimationUI(false);
+        showNotice("Đã đóng / tạm dừng animation Pop-up.");
+      }
+    });
+
+    // Nút 'Đặt hộp bánh ra đời thật (AR)' để bật camera sau trên điện thoại
+    btnAR.addEventListener("click", async () => {
+      if (modelViewer.canActivateAR) {
+        try {
+          await modelViewer.activateAR();
+        } catch (err) {
+          showNotice("Không thể khởi động AR trên trình duyệt này. Vui lòng thử lại trên Chrome Android hoặc Safari iOS.");
+        }
+      } else {
+        showNotice("Tính năng đặt hộp bánh AR bằng camera sau hoạt động trên điện thoại (Android Chrome / iOS Safari).");
+      }
+    });
+
+    // Chuyển đổi giữa 4 hộp bánh mứt Huế
+    function selectHueBox(index) {
+      const item = HUE_BOXES[index];
+      if (!item) return;
+
+      boxBadge.textContent = item.badge;
+      boxTitle.textContent = item.title;
+      boxDesc.textContent = item.desc;
+      hotspotTitle.textContent = item.hotspotTitle;
+      hotspotBody.textContent = item.hotspotBody;
+      hotspotCard.classList.remove("hidden");
+
+      modelViewer.animationName = item.animationName;
+
+      if (modelViewer.src !== item.src) {
+        modelViewer.src = item.src;
+      } else {
+        placeHotspotOnModel();
+        if (isAnimating) {
+          modelViewer.play();
+        }
+      }
+
+      boxButtons.forEach((btn, idx) => {
+        btn.classList.toggle("active", idx === index);
+      });
+    }
+
+    boxButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.index);
+        selectHueBox(idx);
+      });
+    });
+
+    // Khởi tạo trạng thái ban đầu
+    syncAnimationUI(true);
+  </script>
+</body>
+</html>
