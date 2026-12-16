@@ -518,14 +518,14 @@
       transform: none;
     }
 
-    /* Thẻ model-viewer ẩn phục vụ iOS AR Quick Look & Android Scene Viewer */
+    /* Thẻ model-viewer ẩn nhưng nằm trong viewport để IntersectionObserver luôn cho phép nạp .glb & kích hoạt AR Quick Look */
     #ar-quicklook-viewer {
       position: fixed;
-      left: -9999px;
-      top: -9999px;
-      width: 1px;
-      height: 1px;
-      opacity: 0;
+      left: 0;
+      top: 0;
+      width: 2px;
+      height: 2px;
+      opacity: 0.001;
       pointer-events: none;
       z-index: -1;
     }
@@ -846,6 +846,8 @@
     ar
     ar-modes="quick-look scene-viewer"
     ar-scale="auto"
+    loading="eager"
+    reveal="auto"
     camera-controls
     shadow-intensity="1"
     alt="Hộp Bánh Mứt Cố Đô Huế 3D">
@@ -2250,32 +2252,294 @@
       return webXRCheckPromise;
     }
 
-    function exportCurrentBoxToGLB() {
-      return new Promise((resolve, reject) => {
-        boxRootGroup.updateMatrixWorld(true);
+    async function createGlTFCompatibleTexture(srcTex) {
+      try {
+        srcTex.needsUpdate = true;
+        const srcImg = srcTex.image;
+        if (!srcImg) return null;
 
-        // Clone hộp 3D hiện tại để gắn tỷ lệ thực tế trên mặt bàn (AR_BOX_SCALE) khi xuất .glb
-        const exportGroup = boxRootGroup.clone(true);
-        exportGroup.position.set(0, 0, 0);
-        exportGroup.rotation.set(0, 0, 0);
-        exportGroup.scale.setScalar(AR_BOX_SCALE);
-        exportGroup.updateMatrixWorld(true);
+        // Chuyển CanvasTexture sang ảnh PNG kích thước lũy thừa của 2 (1024x512) tương thích iOS Safari & glTF 2.0
+        const potCanvas = document.createElement("canvas");
+        potCanvas.width = 1024;
+        potCanvas.height = 512;
+        const ctx = potCanvas.getContext("2d");
+        if (!ctx) return null;
+        ctx.drawImage(srcImg, 0, 0, potCanvas.width, potCanvas.height);
 
-        gltfExporter.parse(
-          exportGroup,
-          (result) => {
-            if (result instanceof ArrayBuffer) {
-              resolve(new Blob([result], { type: "model/gltf-binary" }));
-            } else {
-              reject(new Error("GLTFExporter không trả về dữ liệu nhị phân .glb."));
-            }
-          },
-          (error) => {
-            reject(error);
-          },
-          { binary: true, onlyVisible: true }
-        );
+        const dataUrl = potCanvas.toDataURL("image/png");
+        const img = new Image();
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+          img.src = dataUrl;
+        });
+
+        const exportTex = new THREE.Texture(img);
+        exportTex.colorSpace = THREE.SRGBColorSpace;
+        exportTex.flipY = true;
+        exportTex.needsUpdate = true;
+        return exportTex;
+      } catch (err) {
+        console.warn("[AR Export] Không thể chuyển CanvasTexture sang PNG, dùng màu trơn thay thế:", err);
+        return null;
+      }
+    }
+
+    async function convertToGlTFStandardMaterial(srcMat, materialCache, createdTextures, includeTextures) {
+      if (!srcMat) {
+        return new THREE.MeshStandardMaterial({ color: 0x6b0f1c, roughness: 0.35, metalness: 0.1 });
+      }
+      if (materialCache.has(srcMat)) {
+        return materialCache.get(srcMat);
+      }
+
+      let mapTex = null;
+      if (includeTextures && srcMat.map) {
+        srcMat.map.needsUpdate = true;
+        if (srcMat.map.isCanvasTexture || srcMat.map.image instanceof HTMLCanvasElement) {
+          mapTex = await createGlTFCompatibleTexture(srcMat.map);
+          if (mapTex) createdTextures.push(mapTex);
+        } else if (srcMat.map.image) {
+          mapTex = srcMat.map;
+        }
+      }
+
+      const stdMat = new THREE.MeshStandardMaterial({
+        color: mapTex
+          ? new THREE.Color(0xffffff)
+          : (srcMat.color ? srcMat.color.clone() : new THREE.Color(0xffffff)),
+        map: mapTex,
+        roughness: typeof srcMat.roughness === "number" ? THREE.MathUtils.clamp(srcMat.roughness, 0.05, 1) : 0.45,
+        metalness: typeof srcMat.metalness === "number" ? THREE.MathUtils.clamp(srcMat.metalness, 0, 1) : 0.08,
+        transparent: Boolean(srcMat.transparent),
+        opacity: typeof srcMat.opacity === "number" ? THREE.MathUtils.clamp(srcMat.opacity, 0, 1) : 1,
+        side: srcMat.side === THREE.DoubleSide ? THREE.DoubleSide : THREE.FrontSide
       });
+
+      materialCache.set(srcMat, stdMat);
+      return stdMat;
+    }
+
+    async function buildSanitizedExportGroup({ includeTextures = true } = {}) {
+      boxRootGroup.updateMatrixWorld(true);
+      const rootInvMatrix = new THREE.Matrix4().copy(boxRootGroup.matrixWorld).invert();
+      const exportGroup = new THREE.Group();
+      exportGroup.name = "BanhMutHueBox";
+
+      const visibleMeshes = [];
+      boxRootGroup.traverseVisible((obj) => {
+        // Chỉ lấy phần hình học Mesh thuần túy; bỏ qua LineSegments, Points, Light, Camera, Group...
+        if (!obj.isMesh || obj.isLine || obj.isLineSegments || obj.isPoints || obj.isSkinnedMesh) {
+          return;
+        }
+        if (!obj.geometry || !obj.geometry.attributes || !obj.geometry.attributes.position) {
+          return;
+        }
+        if (obj.geometry.attributes.position.count === 0) {
+          return;
+        }
+        visibleMeshes.push(obj);
+      });
+
+      const materialCache = new Map();
+      const createdTextures = [];
+      const relMatrix = new THREE.Matrix4();
+      const pos = new THREE.Vector3();
+      const quat = new THREE.Quaternion();
+      const scl = new THREE.Vector3();
+
+      for (const srcMesh of visibleMeshes) {
+        let exportMat;
+        if (Array.isArray(srcMesh.material)) {
+          exportMat = [];
+          for (const m of srcMesh.material) {
+            exportMat.push(await convertToGlTFStandardMaterial(m, materialCache, createdTextures, includeTextures));
+          }
+        } else {
+          exportMat = await convertToGlTFStandardMaterial(
+            srcMesh.material,
+            materialCache,
+            createdTextures,
+            includeTextures
+          );
+        }
+
+        relMatrix.multiplyMatrices(rootInvMatrix, srcMesh.matrixWorld);
+        relMatrix.decompose(pos, quat, scl);
+
+        const cleanMesh = new THREE.Mesh(srcMesh.geometry, exportMat);
+        cleanMesh.position.copy(pos);
+        cleanMesh.quaternion.copy(quat);
+        cleanMesh.scale.copy(scl);
+        exportGroup.add(cleanMesh);
+      }
+
+      exportGroup.scale.setScalar(AR_BOX_SCALE);
+      exportGroup.updateMatrixWorld(true);
+
+      return {
+        exportGroup,
+        disposeTempResources: () => {
+          materialCache.forEach((m) => m.dispose());
+          createdTextures.forEach((t) => t.dispose());
+        }
+      };
+    }
+
+    function parseGroupToGLB(group) {
+      return new Promise((resolve, reject) => {
+        try {
+          gltfExporter.parse(
+            group,
+            (result) => {
+              if (result instanceof ArrayBuffer) {
+                resolve(new Blob([result], { type: "model/gltf-binary" }));
+              } else {
+                reject(new Error("GLTFExporter không trả về ArrayBuffer .glb."));
+              }
+            },
+            (error) => {
+              reject(error instanceof Error ? error : new Error(String(error)));
+            },
+            { binary: true }
+          );
+        } catch (syncErr) {
+          reject(syncErr instanceof Error ? syncErr : new Error(String(syncErr)));
+        }
+      });
+    }
+
+    function buildMinimalFallbackBoxGLB(colorHex = 0x6b0f1c) {
+      const boxGeo = new THREE.BoxGeometry(
+        BOX_W * AR_BOX_SCALE,
+        (BASE_H + LID_H) * AR_BOX_SCALE,
+        BOX_D * AR_BOX_SCALE
+      );
+      boxGeo.translate(0, ((BASE_H + LID_H) * AR_BOX_SCALE) / 2, 0);
+
+      const posAttr = boxGeo.attributes.position;
+      const normAttr = boxGeo.attributes.normal;
+      const idxAttr = boxGeo.index;
+
+      const posBytes = posAttr.array.byteLength;
+      const normBytes = normAttr.array.byteLength;
+      const idxBytes = idxAttr.array.byteLength;
+      const idxPad = (4 - (idxBytes % 4)) % 4;
+      const binLength = posBytes + normBytes + idxBytes + idxPad;
+
+      boxGeo.computeBoundingBox();
+      const min = boxGeo.boundingBox.min;
+      const max = boxGeo.boundingBox.max;
+
+      const c = new THREE.Color(colorHex);
+      const gltfJson = {
+        asset: { version: "2.0", generator: "BanhMutHue-FallbackGLB" },
+        scene: 0,
+        scenes: [{ nodes: [0] }],
+        nodes: [{ mesh: 0, name: "BanhMutHueBox" }],
+        meshes: [{
+          primitives: [{
+            attributes: { POSITION: 0, NORMAL: 1 },
+            indices: 2,
+            material: 0
+          }]
+        }],
+        materials: [{
+          pbrMetallicRoughness: {
+            baseColorFactor: [c.r, c.g, c.b, 1.0],
+            metallicFactor: 0.12,
+            roughnessFactor: 0.32
+          }
+        }],
+        buffers: [{ byteLength: binLength }],
+        bufferViews: [
+          { buffer: 0, byteOffset: 0, byteLength: posBytes, target: 34962 },
+          { buffer: 0, byteOffset: posBytes, byteLength: normBytes, target: 34962 },
+          { buffer: 0, byteOffset: posBytes + normBytes, byteLength: idxBytes, target: 34963 }
+        ],
+        accessors: [
+          {
+            bufferView: 0,
+            componentType: 5126,
+            count: posAttr.count,
+            type: "VEC3",
+            min: [min.x, min.y, min.z],
+            max: [max.x, max.y, max.z]
+          },
+          {
+            bufferView: 1,
+            componentType: 5126,
+            count: normAttr.count,
+            type: "VEC3"
+          },
+          {
+            bufferView: 2,
+            componentType: 5123,
+            count: idxAttr.count,
+            type: "SCALAR"
+          }
+        ]
+      };
+
+      const jsonBytes = new TextEncoder().encode(JSON.stringify(gltfJson));
+      const jsonPad = (4 - (jsonBytes.byteLength % 4)) % 4;
+      const jsonChunkLength = jsonBytes.byteLength + jsonPad;
+      const totalLength = 12 + 8 + jsonChunkLength + 8 + binLength;
+
+      const glb = new ArrayBuffer(totalLength);
+      const view = new DataView(glb);
+      const u8 = new Uint8Array(glb);
+
+      view.setUint32(0, 0x46546c67, true);
+      view.setUint32(4, 2, true);
+      view.setUint32(8, totalLength, true);
+
+      let offset = 12;
+      view.setUint32(offset, jsonChunkLength, true);
+      view.setUint32(offset + 4, 0x4e4f534a, true);
+      offset += 8;
+      u8.set(jsonBytes, offset);
+      for (let i = 0; i < jsonPad; i++) u8[offset + jsonBytes.byteLength + i] = 0x20;
+      offset += jsonChunkLength;
+
+      view.setUint32(offset, binLength, true);
+      view.setUint32(offset + 4, 0x004e4942, true);
+      offset += 8;
+      u8.set(new Uint8Array(posAttr.array.buffer, posAttr.array.byteOffset, posBytes), offset);
+      u8.set(new Uint8Array(normAttr.array.buffer, normAttr.array.byteOffset, normBytes), offset + posBytes);
+      u8.set(new Uint8Array(idxAttr.array.buffer, idxAttr.array.byteOffset, idxBytes), offset + posBytes + normBytes);
+
+      boxGeo.dispose();
+      return new Blob([glb], { type: "model/gltf-binary" });
+    }
+
+    async function exportCurrentBoxToGLB() {
+      // Lần 1: Xuất đầy đủ Mesh thuần túy + MeshStandardMaterial + texture nắp hộp đã chuẩn hóa glTF 2.0
+      let built = null;
+      try {
+        built = await buildSanitizedExportGroup({ includeTextures: true });
+        return await parseGroupToGLB(built.exportGroup);
+      } catch (errWithTex) {
+        console.error("[AR Export] Lỗi GLTFExporter (có texture nắp):", errWithTex);
+      } finally {
+        if (built) built.disposeTempResources();
+      }
+
+      // Lần 2: Xuất Mesh thuần túy với màu trơn MeshStandardMaterial (không texture)
+      let builtPlain = null;
+      try {
+        builtPlain = await buildSanitizedExportGroup({ includeTextures: false });
+        return await parseGroupToGLB(builtPlain.exportGroup);
+      } catch (errPlain) {
+        console.error("[AR Export] Lỗi GLTFExporter (màu trơn):", errPlain);
+      } finally {
+        if (builtPlain) builtPlain.disposeTempResources();
+      }
+
+      // Lần 3 (Fallback): Tự đóng gói khối hộp 3D chuẩn glTF 2.0 .glb tối giản để luôn mở được AR
+      const boxInfo = HUE_BOXES[selectedBoxIndex] || HUE_BOXES[0];
+      console.warn("[AR Export] Dùng khối hộp .glb dự phòng tối giản cho:", boxInfo.title);
+      return buildMinimalFallbackBoxGLB(boxInfo.lacquerHex);
     }
 
     async function loadBlobIntoModelViewer(blob, expectedKey, jobId) {
@@ -2352,7 +2616,15 @@
       const runPromise = (async () => {
         const blob = await exportCurrentBoxToGLB();
         if (jobId !== syncCounter) return false;
-        return await loadBlobIntoModelViewer(blob, targetKey, jobId);
+        try {
+          return await loadBlobIntoModelViewer(blob, targetKey, jobId);
+        } catch (loadErr) {
+          console.error("[AR ModelViewer] Lỗi nạp .glb chính vào model-viewer, chuyển sang .glb dự phòng:", loadErr);
+          const boxInfo = HUE_BOXES[selectedBoxIndex] || HUE_BOXES[0];
+          const fallbackBlob = buildMinimalFallbackBoxGLB(boxInfo.lacquerHex);
+          if (jobId !== syncCounter) return false;
+          return await loadBlobIntoModelViewer(fallbackBlob, targetKey, jobId);
+        }
       })().finally(() => {
         if (inFlightSyncPromise === runPromise) {
           inFlightSyncPromise = null;
@@ -2372,12 +2644,19 @@
       syncDebounceTimer = setTimeout(() => {
         if (renderer.xr.isPresenting || isWebXRSupported !== false) return;
         if (!isBoxSettled()) return;
-        syncQuickLookModel().catch(() => {});
+        syncQuickLookModel().catch((err) => {
+          console.error("[AR Sync] Lỗi chuẩn bị sẵn .glb cho model-viewer:", err);
+        });
       }, delayMs);
     }
 
     async function activateModelViewerAR() {
       if (!arQuickLookViewer.canActivateAR) {
+        console.warn("[AR QuickLook] canActivateAR === false trên trình duyệt/thiết bị này.", {
+          src: arQuickLookViewer.src,
+          loaded: arQuickLookViewer.loaded,
+          userAgent: navigator.userAgent
+        });
         showNotice(
           "Thiết bị/trình duyệt hiện tại không hỗ trợ AR. Hãy mở trang bằng Safari trên iPhone/iPad (AR Quick Look) hoặc Google Chrome trên Android (WebXR / Scene Viewer)."
         );
@@ -2387,7 +2666,8 @@
       try {
         await arQuickLookViewer.activateAR();
         return true;
-      } catch {
+      } catch (err) {
+        console.error("[AR QuickLook] Lỗi khi gọi arQuickLookViewer.activateAR():", err);
         showNotice(
           "Mô hình 3D đã sẵn sàng cho AR Quick Look. Vui lòng chạm lại nút 'Đặt hộp bánh ra đời thật (AR)' để mở camera."
         );
@@ -2424,8 +2704,9 @@
           }
           return false;
         })
-        .catch(() => {
-          showNotice("Không thể xuất mô hình hộp 3D sang file .glb để mở AR. Vui lòng thử lại.");
+        .catch((err) => {
+          console.error("[AR Launch] Chi tiết lỗi xuất/nạp mô hình AR:", err);
+          showNotice("Không thể mở camera AR trên thiết bị này. Xem chi tiết lỗi trong Console.");
         })
         .finally(() => {
           isLaunchingQuickLook = false;
