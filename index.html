@@ -15,6 +15,9 @@
     }
   </script>
 
+  <!-- Nạp Google <model-viewer> để hỗ trợ AR Quick Look (iPhone/iPad Safari) & Scene Viewer -->
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
+
   <!-- Phông chữ tiếng Việt cung đình & hiện đại -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -509,6 +512,24 @@
       filter: brightness(1.08);
     }
 
+    .btn-primary-ar:disabled {
+      opacity: 0.72;
+      cursor: wait;
+      transform: none;
+    }
+
+    /* Thẻ model-viewer ẩn phục vụ iOS AR Quick Look & Android Scene Viewer */
+    #ar-quicklook-viewer {
+      position: fixed;
+      left: -9999px;
+      top: -9999px;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+      z-index: -1;
+    }
+
     .btn-secondary-anim {
       display: inline-flex;
       align-items: center;
@@ -819,9 +840,21 @@
 
   <div class="ar-notice" id="ar-notice" role="status" aria-live="polite"></div>
 
+  <!-- Thẻ model-viewer ẩn: tự động nạp .glb xuất từ GLTFExporter để mở AR Quick Look (iOS) / Scene Viewer (Android) -->
+  <model-viewer
+    id="ar-quicklook-viewer"
+    ar
+    ar-modes="quick-look scene-viewer"
+    ar-scale="auto"
+    camera-controls
+    shadow-intensity="1"
+    alt="Hộp Bánh Mứt Cố Đô Huế 3D">
+  </model-viewer>
+
   <script type="module">
     import * as THREE from "three";
     import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 
     const HUE_BOXES = [
       {
@@ -904,6 +937,7 @@
     const statusText = document.getElementById("anim-status-text");
     const arNotice = document.getElementById("ar-notice");
     const arOverlayEl = document.getElementById("ar-overlay");
+    const arQuickLookViewer = document.getElementById("ar-quicklook-viewer");
     const boxButtons = document.querySelectorAll(".box-btn");
 
     // Ngăn các vùng UI bên trong DOM Overlay kích hoạt nhầm sự kiện XR 'select'
@@ -1959,6 +1993,7 @@
     const AR_BOX_SCALE = 0.11; // Tỷ lệ thực tế đặt trên mặt bàn (~37cm x 25cm)
 
     let currentStep = 0; // 0: Đóng kín | 1: Mở 110° + Pop-up dựng đứng | 2: Pop-up gập sát nắp mở 110° lộ bánh
+    let selectedBoxIndex = 0;
     let lidProg = 0;     // 0 -> 1 (0° -> -110°)
     let popProg = 0;     // 0 -> 1 (gập phẳng -> dựng đứng)
     let carrierProg = 0; // 0 -> 1 (che khay bánh -> gập áp sát mặt trong nắp hộp)
@@ -2078,6 +2113,7 @@
       const item = HUE_BOXES[index];
       if (!item) return;
 
+      selectedBoxIndex = index;
       boxBadge.textContent = item.badge;
       boxTitle.textContent = item.title;
       boxDesc.textContent = item.desc;
@@ -2101,6 +2137,10 @@
       boxButtons.forEach((btn, idx) => {
         btn.classList.toggle("active", idx === index);
       });
+
+      if (isWebXRSupported === false && !renderer.xr.isPresenting) {
+        scheduleQuickLookSync(120, { forceDirty: true });
+      }
     }
 
     boxButtons.forEach((btn) => {
@@ -2165,25 +2205,255 @@
       }
     }
 
-    async function startWebXRAR() {
-      if (!navigator.xr) {
-        showNotice(
-          "Trình duyệt hiện tại chưa hỗ trợ WebXR. Vui lòng mở bằng Google Chrome trên Android (qua HTTPS/localhost) hoặc dùng ứng dụng WebXR Viewer trên iPhone/iPad."
+    // =========================================================================
+    // ĐA NỀN TẢNG AR: WebXR Live AR (Android Chrome) + GLB Quick Look / Scene Viewer (iPhone Safari & fallback)
+    // =========================================================================
+    const gltfExporter = new GLTFExporter();
+    let isWebXRSupported = null;
+    let webXRCheckPromise = null;
+    let activeGlbBlobUrl = null;
+    let preparedStateKey = "";
+    let syncCounter = 0;
+    let syncDebounceTimer = null;
+    let inFlightSyncPromise = null;
+    let inFlightSyncStateKey = "";
+    let isLaunchingQuickLook = false;
+    let wasBoxAnimating = false;
+
+    function getCurrentBoxStateKey() {
+      return `${selectedBoxIndex}:${currentStep}`;
+    }
+
+    function isBoxSettled() {
+      if (currentStep === 0) return lidProg === 0 && popProg === 0 && carrierProg === 0;
+      if (currentStep === 1) return lidProg === 1 && popProg === 1 && carrierProg === 0;
+      return lidProg === 1 && popProg === 0 && carrierProg === 1;
+    }
+
+    async function checkWebXRSupport() {
+      if (isWebXRSupported !== null) return isWebXRSupported;
+      if (webXRCheckPromise) return webXRCheckPromise;
+
+      webXRCheckPromise = (async () => {
+        if (!navigator.xr || typeof navigator.xr.isSessionSupported !== "function") {
+          isWebXRSupported = false;
+          return false;
+        }
+        try {
+          isWebXRSupported = await navigator.xr.isSessionSupported("immersive-ar");
+        } catch {
+          isWebXRSupported = false;
+        }
+        return isWebXRSupported;
+      })();
+
+      return webXRCheckPromise;
+    }
+
+    function exportCurrentBoxToGLB() {
+      return new Promise((resolve, reject) => {
+        boxRootGroup.updateMatrixWorld(true);
+
+        // Clone hộp 3D hiện tại để gắn tỷ lệ thực tế trên mặt bàn (AR_BOX_SCALE) khi xuất .glb
+        const exportGroup = boxRootGroup.clone(true);
+        exportGroup.position.set(0, 0, 0);
+        exportGroup.rotation.set(0, 0, 0);
+        exportGroup.scale.setScalar(AR_BOX_SCALE);
+        exportGroup.updateMatrixWorld(true);
+
+        gltfExporter.parse(
+          exportGroup,
+          (result) => {
+            if (result instanceof ArrayBuffer) {
+              resolve(new Blob([result], { type: "model/gltf-binary" }));
+            } else {
+              reject(new Error("GLTFExporter không trả về dữ liệu nhị phân .glb."));
+            }
+          },
+          (error) => {
+            reject(error);
+          },
+          { binary: true, onlyVisible: true }
         );
+      });
+    }
+
+    async function loadBlobIntoModelViewer(blob, expectedKey, jobId) {
+      if (typeof customElements !== "undefined" && !customElements.get("model-viewer")) {
+        await customElements.whenDefined("model-viewer");
+      }
+      if (jobId !== syncCounter) return false;
+
+      const nextUrl = URL.createObjectURL(blob);
+      const prevUrl = activeGlbBlobUrl;
+      activeGlbBlobUrl = nextUrl;
+
+      try {
+        await new Promise((resolve, reject) => {
+          let settled = false;
+          const cleanup = () => {
+            arQuickLookViewer.removeEventListener("load", onLoad);
+            arQuickLookViewer.removeEventListener("error", onError);
+            clearTimeout(timer);
+          };
+          const onLoad = () => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            resolve();
+          };
+          const onError = (ev) => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            reject(ev?.detail || new Error("Lỗi nạp file .glb vào model-viewer."));
+          };
+          const timer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            reject(new Error("Hết thời gian nạp mô hình .glb."));
+          }, 15000);
+
+          arQuickLookViewer.addEventListener("load", onLoad);
+          arQuickLookViewer.addEventListener("error", onError);
+          arQuickLookViewer.src = nextUrl;
+        });
+      } catch (err) {
+        if (activeGlbBlobUrl === nextUrl) {
+          activeGlbBlobUrl = prevUrl;
+          arQuickLookViewer.src = prevUrl || "";
+        }
+        URL.revokeObjectURL(nextUrl);
+        throw err;
+      }
+
+      if (prevUrl && prevUrl !== nextUrl) {
+        URL.revokeObjectURL(prevUrl);
+      }
+
+      if (jobId !== syncCounter) return false;
+      preparedStateKey = expectedKey;
+      return true;
+    }
+
+    function syncQuickLookModel({ force = false } = {}) {
+      const targetKey = getCurrentBoxStateKey();
+      if (!force && preparedStateKey === targetKey && activeGlbBlobUrl) {
+        return Promise.resolve(true);
+      }
+      if (!force && inFlightSyncPromise && inFlightSyncStateKey === targetKey) {
+        return inFlightSyncPromise;
+      }
+
+      const jobId = ++syncCounter;
+      inFlightSyncStateKey = targetKey;
+
+      const runPromise = (async () => {
+        const blob = await exportCurrentBoxToGLB();
+        if (jobId !== syncCounter) return false;
+        return await loadBlobIntoModelViewer(blob, targetKey, jobId);
+      })().finally(() => {
+        if (inFlightSyncPromise === runPromise) {
+          inFlightSyncPromise = null;
+          inFlightSyncStateKey = "";
+        }
+      });
+
+      inFlightSyncPromise = runPromise;
+      return runPromise;
+    }
+
+    function scheduleQuickLookSync(delayMs = 180, { forceDirty = false } = {}) {
+      if (forceDirty) {
+        preparedStateKey = "";
+      }
+      clearTimeout(syncDebounceTimer);
+      syncDebounceTimer = setTimeout(() => {
+        if (renderer.xr.isPresenting || isWebXRSupported !== false) return;
+        if (!isBoxSettled()) return;
+        syncQuickLookModel().catch(() => {});
+      }, delayMs);
+    }
+
+    async function activateModelViewerAR() {
+      if (!arQuickLookViewer.canActivateAR) {
+        showNotice(
+          "Thiết bị/trình duyệt hiện tại không hỗ trợ AR. Hãy mở trang bằng Safari trên iPhone/iPad (AR Quick Look) hoặc Google Chrome trên Android (WebXR / Scene Viewer)."
+        );
+        return false;
+      }
+
+      try {
+        await arQuickLookViewer.activateAR();
+        return true;
+      } catch {
+        showNotice(
+          "Mô hình 3D đã sẵn sàng cho AR Quick Look. Vui lòng chạm lại nút 'Đặt hộp bánh ra đời thật (AR)' để mở camera."
+        );
+        return false;
+      }
+    }
+
+    function startModelViewerAR() {
+      const currentKey = getCurrentBoxStateKey();
+
+      // Nếu file .glb của hộp hiện tại đã được xuất và nạp sẵn trong <model-viewer>,
+      // gọi activateAR() ngay trong lượt chạm để iOS Safari không chặn quyền user gesture.
+      if (
+        isBoxSettled() &&
+        preparedStateKey === currentKey &&
+        activeGlbBlobUrl &&
+        arQuickLookViewer.src === activeGlbBlobUrl &&
+        typeof arQuickLookViewer.activateAR === "function"
+      ) {
+        activateModelViewerAR();
         return;
       }
 
-      let supported = false;
-      try {
-        supported = await navigator.xr.isSessionSupported("immersive-ar");
-      } catch {
-        supported = false;
-      }
+      if (isLaunchingQuickLook) return;
+      isLaunchingQuickLook = true;
+      const originalBtnHtml = btnAR.innerHTML;
+      btnAR.disabled = true;
+      btnAR.textContent = "⏳ Đang xuất mô hình 3D sang AR...";
 
+      syncQuickLookModel({ force: true })
+        .then((ready) => {
+          if (ready) {
+            return activateModelViewerAR();
+          }
+          return false;
+        })
+        .catch(() => {
+          showNotice("Không thể xuất mô hình hộp 3D sang file .glb để mở AR. Vui lòng thử lại.");
+        })
+        .finally(() => {
+          isLaunchingQuickLook = false;
+          btnAR.disabled = false;
+          btnAR.innerHTML = originalBtnHtml;
+        });
+    }
+
+    // Kiểm tra sẵn WebXR khi mở trang; nếu không hỗ trợ WebXR (iPhone/iPad Safari...) thì chuẩn bị sẵn .glb cho <model-viewer>
+    checkWebXRSupport().then((supported) => {
+      if (!supported && isBoxSettled()) {
+        scheduleQuickLookSync(60);
+      }
+    });
+
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        paintLidTexture(HUE_BOXES[selectedBoxIndex]);
+        if (isWebXRSupported === false && !renderer.xr.isPresenting && isBoxSettled()) {
+          scheduleQuickLookSync(60, { forceDirty: true });
+        }
+      });
+    }
+
+    async function startWebXRAR() {
+      const supported = await checkWebXRSupport();
       if (!supported) {
-        showNotice(
-          "Thiết bị hoặc trình duyệt này chưa bật WebXR AR (immersive-ar). Hãy dùng Chrome trên điện thoại Android hỗ trợ ARCore, hoặc trình duyệt WebXR Viewer trên iOS."
-        );
+        startModelViewerAR();
         return;
       }
 
@@ -2223,13 +2493,34 @@
         await renderer.xr.setSession(xrSession);
       } catch (err) {
         document.body.classList.remove("is-ar-active");
+        if (err && err.name === "NotSupportedError") {
+          isWebXRSupported = false;
+          startModelViewerAR();
+          return;
+        }
         showNotice(
-          "Không thể mở camera WebXR AR. Vui lòng cấp quyền Camera và mở trang bằng Chrome trên Android (qua HTTPS) hoặc WebXR Viewer trên iOS."
+          "Không thể mở camera WebXR AR. Vui lòng cấp quyền Camera và thử lại."
         );
       }
     }
 
-    btnAR.addEventListener("click", startWebXRAR);
+    btnAR.addEventListener("click", () => {
+      if (isWebXRSupported === true) {
+        startWebXRAR();
+        return;
+      }
+      if (isWebXRSupported === false) {
+        startModelViewerAR();
+        return;
+      }
+      checkWebXRSupport().then((supported) => {
+        if (supported) {
+          startWebXRAR();
+        } else {
+          startModelViewerAR();
+        }
+      });
+    });
 
     btnArExit.addEventListener("click", async () => {
       if (xrSession) {
@@ -2333,6 +2624,13 @@
       changed = prevLid !== lidProg || prevPop !== popProg || prevCarrier !== carrierProg;
       if (changed) {
         applyKinematics();
+        wasBoxAnimating = true;
+        preparedStateKey = "";
+      } else if (wasBoxAnimating && isBoxSettled()) {
+        wasBoxAnimating = false;
+        if (isWebXRSupported === false && !renderer.xr.isPresenting) {
+          scheduleQuickLookSync(180);
+        }
       }
 
       // Chuyển động nhẹ nhàng cho các chi tiết di sản khi Pop-up đang dựng ở Bước 1
