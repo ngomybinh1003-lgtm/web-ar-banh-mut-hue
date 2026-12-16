@@ -773,7 +773,7 @@
       <div class="ar-hud-top-row">
         <div class="ar-live-badge">
           <strong id="ar-live-box-name">Mứt Gừng Tuần • Chùa Thiên Mụ</strong>
-          <span>Vuốt 1 ngón xoay 360° • 2 ngón chụm/mở để phóng to/thu nhỏ</span>
+          <span>Chạm kéo để di chuyển trên mặt bàn • 2 ngón xoay &amp; thu phóng</span>
         </div>
         <button type="button" class="btn-ar-exit" id="btn-ar-exit">✕ Thoát camera AR</button>
       </div>
@@ -999,6 +999,7 @@
     keyLight.shadow.camera.bottom = -shadowBound;
     keyLight.shadow.bias = -0.0008;
     scene.add(keyLight);
+    scene.add(keyLight.target);
 
     const rimLight = new THREE.DirectionalLight(0xf6d379, 0.85);
     rimLight.position.set(-4.0, 3.2, -3.6);
@@ -1225,6 +1226,78 @@
     const BOX_D = 2.3;
     const BASE_H = 0.62;
     const WALL_T = 0.12;
+
+    // --- Bóng đổ tiếp xúc mềm & vòng định vị AR nét đứt dưới đáy hộp ---
+    function createARGroundOverlay() {
+      const overlay = new THREE.Group();
+      overlay.visible = false;
+
+      // 1) Bóng đổ radial gradient mềm dưới đáy hộp
+      const shadowCanvas = document.createElement("canvas");
+      shadowCanvas.width = 512;
+      shadowCanvas.height = 512;
+      const sCtx = shadowCanvas.getContext("2d");
+      const sGrad = sCtx.createRadialGradient(256, 256, 24, 256, 256, 248);
+      sGrad.addColorStop(0.0, "rgba(18, 6, 8, 0.56)");
+      sGrad.addColorStop(0.48, "rgba(18, 6, 8, 0.34)");
+      sGrad.addColorStop(0.78, "rgba(18, 6, 8, 0.10)");
+      sGrad.addColorStop(1.0, "rgba(18, 6, 8, 0.0)");
+      sCtx.fillStyle = sGrad;
+      sCtx.fillRect(0, 0, 512, 512);
+
+      const shadowTex = new THREE.CanvasTexture(shadowCanvas);
+      const shadowMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(5.2, 4.0),
+        new THREE.MeshBasicMaterial({
+          map: shadowTex,
+          transparent: true,
+          depthWrite: false
+        })
+      );
+      shadowMesh.rotation.x = -Math.PI / 2;
+      shadowMesh.position.y = 0.002;
+      overlay.add(shadowMesh);
+
+      // 2) Vòng tròn định vị AR nét đứt màu trắng mờ
+      const reticleCanvas = document.createElement("canvas");
+      reticleCanvas.width = 512;
+      reticleCanvas.height = 512;
+      const rCtx = reticleCanvas.getContext("2d");
+
+      rCtx.strokeStyle = "rgba(255, 255, 255, 0.72)";
+      rCtx.lineWidth = 10;
+      rCtx.lineCap = "round";
+      rCtx.setLineDash([28, 20]);
+      rCtx.beginPath();
+      rCtx.arc(256, 256, 224, 0, Math.PI * 2);
+      rCtx.stroke();
+
+      rCtx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+      rCtx.lineWidth = 4;
+      rCtx.setLineDash([]);
+      rCtx.beginPath();
+      rCtx.arc(256, 256, 202, 0, Math.PI * 2);
+      rCtx.stroke();
+
+      const reticleTex = new THREE.CanvasTexture(reticleCanvas);
+      reticleTex.colorSpace = THREE.SRGBColorSpace;
+      const reticleMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.9, 4.9),
+        new THREE.MeshBasicMaterial({
+          map: reticleTex,
+          transparent: true,
+          depthWrite: false
+        })
+      );
+      reticleMesh.rotation.x = -Math.PI / 2;
+      reticleMesh.position.y = 0.005;
+      overlay.add(reticleMesh);
+
+      return overlay;
+    }
+
+    const arGroundOverlay = createARGroundOverlay();
+    boxRootGroup.add(arGroundOverlay);
 
     const baseGroup = new THREE.Group();
     boxRootGroup.add(baseGroup);
@@ -2018,11 +2091,22 @@
     applyKinematics();
     updateStepUI();
 
-    // --- Chạm / Click trực tiếp vào hộp (không nhầm khi kéo xoay 360° hoặc chụm/mở 2 ngón) ---
+    // --- Tương tác cảm ứng & chuột ---
+    // * Chế độ thường: OrbitControls xoay 360° + chạm hộp mở 3 bước
+    // * Chế độ Live Camera AR:
+    //   - Kéo 1 ngón: trượt hộp + vòng định vị tự do trên mặt phẳng ngang y = 0 (lên xa nhỏ lại / xuống gần to ra)
+    //   - 2 ngón: xoay 360° quanh trục đứng Y + chụm/mở phóng to thu nhỏ
+    //   - Chạm nhanh: chạy 3 nhịp đóng/mở hộp
     const raycaster = new THREE.Raycaster();
     const pointerNDC = new THREE.Vector2();
     const activePointers = new Map();
+    const virtualTablePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const lastTableHit = new THREE.Vector3();
+    const currTableHit = new THREE.Vector3();
     let gestureMovedOrMulti = false;
+    let arUserScale = 0.72;
+    let prevTwoFingerDist = 0;
+    let prevTwoFingerAngle = 0;
 
     function updatePointerNDC(ev) {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -2030,39 +2114,125 @@
       pointerNDC.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
     }
 
+    function projectPointerToTable(clientX, clientY, outVec) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+
+      // Giữ tia luôn hơi chúc xuống mặt bàn khi kéo lên sát mép trên màn hình
+      if (raycaster.ray.direction.y > -0.09) {
+        raycaster.ray.direction.y = -0.09;
+        raycaster.ray.direction.normalize();
+      }
+      const hit = raycaster.ray.intersectPlane(virtualTablePlane, outVec);
+      if (!hit) {
+        outVec.set(boxRootGroup.position.x, 0, boxRootGroup.position.z);
+        return false;
+      }
+      outVec.x = THREE.MathUtils.clamp(outVec.x, -5.5, 5.5);
+      outVec.z = THREE.MathUtils.clamp(outVec.z, -8.5, 2.2);
+      return true;
+    }
+
+    function initTwoFingerMetrics() {
+      const pts = Array.from(activePointers.values());
+      if (pts.length < 2) return;
+      prevTwoFingerDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      prevTwoFingerAngle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+    }
+
+    function syncFloorAndShadowToBox() {
+      floorPlane.position.set(boxRootGroup.position.x, 0, boxRootGroup.position.z);
+      keyLight.target.position.set(boxRootGroup.position.x, 0, boxRootGroup.position.z);
+      keyLight.target.updateMatrixWorld();
+    }
+
     renderer.domElement.addEventListener("pointerdown", (ev) => {
-      activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      activePointers.set(ev.pointerId, {
+        startX: ev.clientX,
+        startY: ev.clientY,
+        x: ev.clientX,
+        y: ev.clientY
+      });
+
       if (activePointers.size > 1) {
         gestureMovedOrMulti = true;
+        if (isCameraARActive && activePointers.size === 2) {
+          initTwoFingerMetrics();
+        }
       } else {
         gestureMovedOrMulti = false;
+        if (isCameraARActive) {
+          projectPointerToTable(ev.clientX, ev.clientY, lastTableHit);
+        }
       }
       stageEl.classList.add("is-dragging");
     });
 
     renderer.domElement.addEventListener("pointermove", (ev) => {
       if (activePointers.has(ev.pointerId)) {
-        const startPos = activePointers.get(ev.pointerId);
-        if (Math.hypot(ev.clientX - startPos.x, ev.clientY - startPos.y) > 8) {
+        const entry = activePointers.get(ev.pointerId);
+        entry.x = ev.clientX;
+        entry.y = ev.clientY;
+        if (Math.hypot(ev.clientX - entry.startX, ev.clientY - entry.startY) > 8) {
           gestureMovedOrMulti = true;
         }
       }
-      if (isCameraARActive) return;
+
+      if (isCameraARActive) {
+        if (activePointers.size === 1 && activePointers.has(ev.pointerId)) {
+          if (projectPointerToTable(ev.clientX, ev.clientY, currTableHit)) {
+            const dx = currTableHit.x - lastTableHit.x;
+            const dz = currTableHit.z - lastTableHit.z;
+            boxRootGroup.position.x = THREE.MathUtils.clamp(boxRootGroup.position.x + dx, -5.0, 5.0);
+            boxRootGroup.position.z = THREE.MathUtils.clamp(boxRootGroup.position.z + dz, -8.0, 2.0);
+            lastTableHit.copy(currTableHit);
+            syncFloorAndShadowToBox();
+          }
+        } else if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const angle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+
+          if (prevTwoFingerDist > 12 && dist > 12) {
+            arUserScale = THREE.MathUtils.clamp(arUserScale * (dist / prevTwoFingerDist), 0.3, 2.2);
+            boxRootGroup.scale.setScalar(arUserScale);
+          }
+
+          const dAngle = Math.atan2(
+            Math.sin(angle - prevTwoFingerAngle),
+            Math.cos(angle - prevTwoFingerAngle)
+          );
+          boxRootGroup.rotation.y -= dAngle;
+
+          prevTwoFingerDist = dist;
+          prevTwoFingerAngle = angle;
+        }
+        return;
+      }
+
       updatePointerNDC(ev);
       raycaster.setFromCamera(pointerNDC, camera);
       const hits = raycaster.intersectObject(boxRootGroup, true);
       stageEl.classList.toggle("is-hovering-box", hits.length > 0);
     });
 
-    renderer.domElement.addEventListener("pointerup", (ev) => {
-      const startPos = activePointers.get(ev.pointerId);
+    function handlePointerRelease(ev) {
+      const entry = activePointers.get(ev.pointerId);
       activePointers.delete(ev.pointerId);
+
+      if (isCameraARActive && activePointers.size === 1) {
+        const remaining = Array.from(activePointers.values())[0];
+        projectPointerToTable(remaining.x, remaining.y, lastTableHit);
+      }
+
       if (activePointers.size === 0) {
         stageEl.classList.remove("is-dragging");
       }
 
-      if (!gestureMovedOrMulti && startPos && activePointers.size === 0) {
-        const dist = Math.hypot(ev.clientX - startPos.x, ev.clientY - startPos.y);
+      if (!gestureMovedOrMulti && entry && activePointers.size === 0) {
+        const dist = Math.hypot(ev.clientX - entry.startX, ev.clientY - entry.startY);
         if (dist < 8) {
           updatePointerNDC(ev);
           raycaster.setFromCamera(pointerNDC, camera);
@@ -2072,8 +2242,9 @@
           }
         }
       }
-    });
+    }
 
+    renderer.domElement.addEventListener("pointerup", handlePointerRelease);
     renderer.domElement.addEventListener("pointercancel", (ev) => {
       activePointers.delete(ev.pointerId);
       if (activePointers.size === 0) {
@@ -2081,6 +2252,18 @@
         gestureMovedOrMulti = false;
       }
     });
+
+    renderer.domElement.addEventListener(
+      "wheel",
+      (ev) => {
+        if (!isCameraARActive) return;
+        ev.preventDefault();
+        const factor = ev.deltaY < 0 ? 1.06 : 0.94;
+        arUserScale = THREE.MathUtils.clamp(arUserScale * factor, 0.3, 2.2);
+        boxRootGroup.scale.setScalar(arUserScale);
+      },
+      { passive: false }
+    );
 
     btnToggleAnim.addEventListener("click", () => {
       advanceBoxStep();
@@ -2131,28 +2314,95 @@
     });
 
     // =========================================================================
-    // CHẾ ĐỘ LIVE CAMERA OVERLAY (Camera sau làm nền + Three.js trong suốt đè lên)
+    // CHẾ ĐỘ LIVE CAMERA OVERLAY (Mặt bàn ảo + Bóng đổ + Kéo thả + Parallax)
     // =========================================================================
     const DEFAULT_CAMERA_POS = new THREE.Vector3(3.25, 2.85, 4.4);
     const DEFAULT_CONTROLS_TARGET = new THREE.Vector3(0, 0.45, 0);
+    const AR_BASE_CAMERA_POS = new THREE.Vector3(0, 2.85, 5.15);
+    const AR_BASE_LOOK_AT = new THREE.Vector3(0, 0.25, -0.5);
+
+    let baseOrientBeta = null;
+    let baseOrientGamma = null;
+    let targetParallaxX = 0;
+    let targetParallaxY = 0;
+    let currentParallaxX = 0;
+    let currentParallaxY = 0;
+
+    function onDeviceOrientation(ev) {
+      if (!isCameraARActive) return;
+      if (typeof ev.beta !== "number" || typeof ev.gamma !== "number") return;
+
+      if (baseOrientBeta === null || baseOrientGamma === null) {
+        baseOrientBeta = ev.beta;
+        baseOrientGamma = ev.gamma;
+      }
+
+      let rawDx = ev.gamma - baseOrientGamma;
+      let rawDy = ev.beta - baseOrientBeta;
+
+      // Xử lý bù góc khi người dùng xoay ngang màn hình
+      const screenAngle = (window.screen && window.screen.orientation && window.screen.orientation.angle) || 0;
+      if (screenAngle === 90) {
+        const tmp = rawDx;
+        rawDx = -rawDy;
+        rawDy = tmp;
+      } else if (screenAngle === -90 || screenAngle === 270) {
+        const tmp = rawDx;
+        rawDx = rawDy;
+        rawDy = -tmp;
+      }
+
+      const clampedX = THREE.MathUtils.clamp(rawDx, -35, 35);
+      const clampedY = THREE.MathUtils.clamp(rawDy, -35, 35);
+
+      targetParallaxX = (clampedX / 35) * 0.72;
+      targetParallaxY = (clampedY / 35) * 0.45;
+    }
+
+    function resetOrientationParallax() {
+      baseOrientBeta = null;
+      baseOrientGamma = null;
+      targetParallaxX = 0;
+      targetParallaxY = 0;
+      currentParallaxX = 0;
+      currentParallaxY = 0;
+    }
 
     function applyControlsMode(arActive) {
-      controls.enablePan = false;
       if (arActive) {
-        controls.minDistance = 1.6;
-        controls.maxDistance = 15.0;
-        controls.minPolarAngle = 0.08;
-        controls.maxPolarAngle = Math.PI * 0.62;
+        controls.enabled = false;
+        arGroundOverlay.visible = true;
+        arUserScale = 0.72;
+        boxRootGroup.position.set(0, 0, 0);
+        boxRootGroup.rotation.set(0, 0, 0);
+        boxRootGroup.scale.setScalar(arUserScale);
+        syncFloorAndShadowToBox();
+
+        camera.position.copy(AR_BASE_CAMERA_POS);
+        camera.lookAt(AR_BASE_LOOK_AT);
       } else {
+        controls.enabled = true;
+        arGroundOverlay.visible = false;
+        boxRootGroup.position.set(0, 0, 0);
+        boxRootGroup.rotation.set(0, 0, 0);
+        boxRootGroup.scale.setScalar(1);
+        syncFloorAndShadowToBox();
+
+        controls.enablePan = false;
         controls.minDistance = 2.4;
         controls.maxDistance = 8.5;
         controls.minPolarAngle = 0.14;
         controls.maxPolarAngle = Math.PI * 0.48;
+        camera.position.copy(DEFAULT_CAMERA_POS);
+        controls.target.copy(DEFAULT_CONTROLS_TARGET);
+        controls.update();
       }
-      controls.update();
     }
 
     function stopCameraAR() {
+      window.removeEventListener("deviceorientation", onDeviceOrientation);
+      resetOrientationParallax();
+
       if (arMediaStream) {
         arMediaStream.getTracks().forEach((track) => track.stop());
         arMediaStream = null;
@@ -2161,8 +2411,6 @@
       isCameraARActive = false;
       document.body.classList.remove("is-ar-active");
 
-      camera.position.copy(DEFAULT_CAMERA_POS);
-      controls.target.copy(DEFAULT_CONTROLS_TARGET);
       applyControlsMode(false);
       requestAnimationFrame(syncRendererSize);
     }
@@ -2175,6 +2423,18 @@
           "Trình duyệt chưa hỗ trợ mở camera trực tiếp. Vui lòng mở trang qua kết nối bảo mật HTTPS bằng Safari (iPhone) hoặc Chrome (Android)."
         );
         return;
+      }
+
+      // Xin quyền cảm biến nghiêng (DeviceOrientation) ngay trong lượt chạm cho iOS Safari 13+
+      let orientationPermPromise = Promise.resolve("granted");
+      if (
+        typeof DeviceOrientationEvent !== "undefined" &&
+        typeof DeviceOrientationEvent.requestPermission === "function"
+      ) {
+        orientationPermPromise = DeviceOrientationEvent.requestPermission().catch((err) => {
+          console.warn("[Live Camera AR] Không thể xin quyền DeviceOrientation:", err);
+          return "denied";
+        });
       }
 
       const originalBtnHtml = btnAR.innerHTML;
@@ -2214,9 +2474,15 @@
 
         isCameraARActive = true;
         document.body.classList.add("is-ar-active");
+        resetOrientationParallax();
         applyControlsMode(true);
         updateStepUI();
         requestAnimationFrame(syncRendererSize);
+
+        const orientPerm = await orientationPermPromise;
+        if (isCameraARActive && orientPerm === "granted") {
+          window.addEventListener("deviceorientation", onDeviceOrientation);
+        }
       } catch (err) {
         console.error("[Live Camera AR] Không thể bật camera:", err);
         stopCameraAR();
@@ -2321,7 +2587,21 @@
         fl.obj.position.y = fl.baseY + activeMotion * 0.018 * Math.sin(elapsed * 2.0 + fl.phase);
       });
 
-      controls.update();
+      if (isCameraARActive) {
+        const lerpAlpha = Math.min(1, dt * 7.0);
+        currentParallaxX = THREE.MathUtils.lerp(currentParallaxX, targetParallaxX, lerpAlpha);
+        currentParallaxY = THREE.MathUtils.lerp(currentParallaxY, targetParallaxY, lerpAlpha);
+
+        camera.position.set(
+          AR_BASE_CAMERA_POS.x + currentParallaxX,
+          AR_BASE_CAMERA_POS.y + currentParallaxY,
+          AR_BASE_CAMERA_POS.z
+        );
+        camera.lookAt(AR_BASE_LOOK_AT);
+      } else {
+        controls.update();
+      }
+
       renderer.render(scene, camera);
       updateHotspotScreenPosition();
     }
