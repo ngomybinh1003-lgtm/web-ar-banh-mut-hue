@@ -3,9 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Tinh Hoa Bánh Mứt Cố Đô Huế — Web AR</title>
+  <title>Tinh Hoa Bánh Mứt Cố Đô Huế — Web AR &amp; Pop-up 3D</title>
 
-  <!-- Nạp thư viện @google/model-viewer chính thức từ Google Hosted Libraries -->
+  <!-- Import map cho Three.js & các module mở rộng qua CDN -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <!-- Thư viện @google/model-viewer để xuất mô hình tạm sang chế độ AR trên điện thoại -->
   <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
 
   <!-- Phông chữ tiếng Việt mang âm hưởng cung đình & hiện đại -->
@@ -116,14 +126,14 @@
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background: #4ade80;
-      box-shadow: 0 0 0 4px rgba(74, 222, 128, 0.22);
-      transition: background 0.25s ease;
-    }
-
-    .status-dot.paused {
       background: var(--hue-gold);
       box-shadow: 0 0 0 4px rgba(212, 175, 55, 0.22);
+      transition: background 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .status-dot.open {
+      background: #4ade80;
+      box-shadow: 0 0 0 4px rgba(74, 222, 128, 0.24);
     }
 
     /* Khu vực trình diễn chính */
@@ -181,28 +191,81 @@
       font-size: 0.9rem;
       color: var(--hue-muted);
       margin-top: 4px;
-      max-width: 680px;
+      max-width: 700px;
       line-height: 1.45;
     }
 
     .viewer-wrap {
       position: relative;
       width: 100%;
-      height: min(56vh, 520px);
+      height: min(58vh, 540px);
       min-height: 360px;
       background:
-        radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.96) 0%, rgba(242, 229, 204, 0.92) 70%, rgba(230, 211, 177, 0.95) 100%);
+        radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.96) 0%, rgba(242, 229, 204, 0.92) 70%, rgba(226, 204, 166, 0.95) 100%);
+      overflow: hidden;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
     }
 
-    model-viewer {
+    #three-stage {
       width: 100%;
       height: 100%;
-      --poster-color: transparent;
-      /* Ẩn nút AR mặc định để sử dụng nút bấm tiếng Việt đồng bộ */
-      --ar-button-display: none;
+      display: block;
+      cursor: grab;
+      touch-action: pan-y;
     }
 
-    /* Hotspot giới thiệu di sản Huế */
+    #three-stage.is-dragging {
+      cursor: grabbing;
+    }
+
+    #three-stage.is-hovering-box {
+      cursor: pointer;
+    }
+
+    .tap-hint {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      background: rgba(53, 9, 17, 0.78);
+      backdrop-filter: blur(8px);
+      color: var(--hue-gold-bright);
+      border: 1px solid rgba(244, 214, 117, 0.45);
+      border-radius: 999px;
+      padding: 6px 13px;
+      font-size: 0.76rem;
+      font-weight: 500;
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    /* Model-viewer ẩn dùng làm cầu nối xuất AR (WebXR / Scene Viewer / Quick Look) */
+    #ar-bridge-viewer {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    /* Hotspot giới thiệu di sản Huế bám theo tọa độ 3D của hộp */
+    .hotspot-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .hotspot-anchor {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      will-change: left, top, opacity;
+    }
+
     .hotspot-btn {
       position: relative;
       width: 28px;
@@ -243,8 +306,8 @@
     .hotspot-card {
       position: absolute;
       left: 36px;
-      top: -12px;
-      width: min(290px, 68vw);
+      top: -16px;
+      width: min(295px, 68vw);
       background: rgba(53, 9, 17, 0.92);
       backdrop-filter: blur(10px);
       color: var(--hue-cream);
@@ -344,12 +407,12 @@
       transform: translateY(-1px);
     }
 
-    .btn-secondary-anim.is-paused {
-      background: rgba(212, 175, 55, 0.22);
+    .btn-secondary-anim.is-open {
+      background: rgba(212, 175, 55, 0.24);
       border-color: #9e7814;
     }
 
-    /* Toast thông báo trạng thái AR / Animation */
+    /* Toast thông báo */
     .ar-notice {
       position: absolute;
       left: 50%;
@@ -361,7 +424,7 @@
       border-radius: 12px;
       padding: 10px 16px;
       font-size: 0.82rem;
-      max-width: min(92%, 480px);
+      max-width: min(92%, 500px);
       text-align: center;
       box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
       opacity: 0;
@@ -485,7 +548,7 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
       .hotspot-card {
-        left: -110px;
+        left: -115px;
         top: 36px;
       }
     }
@@ -508,68 +571,58 @@
         <div class="brand-seal" aria-hidden="true">Huế</div>
         <div>
           <h1>Tinh Hoa Bánh Mứt Cố Đô Huế</h1>
-          <p>Trải nghiệm hộp quà Pop-up 3D &amp; Thực tế tăng cường Web AR</p>
+          <p>Mô phỏng Hộp Quà Pop-up 3D (Three.js) &amp; Thực tế tăng cường Web AR</p>
         </div>
       </div>
       <div class="status-pill" id="anim-status-pill">
         <span class="status-dot" id="anim-status-dot"></span>
-        <span id="anim-status-text">Animation đang chạy</span>
+        <span id="anim-status-text">Nắp hộp đang đóng kín</span>
       </div>
     </div>
   </header>
 
   <main>
-    <section class="stage-card" aria-label="Trình xem mô hình 3D và AR">
+    <section class="stage-card" aria-label="Trình xem hộp quà Pop-up 3D và AR">
       <div class="stage-header">
         <div>
-          <span class="box-badge" id="box-badge">Hộp Quà 01 / 04 • Ngự Phẩm Kinh Kỳ</span>
+          <span class="box-badge" id="box-badge">Hộp Quà 01 / 04 • Chùa Thiên Mụ</span>
           <h2 id="box-title">Mứt Gừng Tuần</h2>
           <p class="stage-subtitle" id="box-desc">
-            Gừng Tuần trồng bên bờ sông Hương ấm nồng dịu nhẹ, sên đường cát trắng tạo nên thức mứt dẻo thơm tiến Vua mỗi độ xuân về.
+            Gừng Tuần trồng bên bờ sông Hương ấm nồng dịu nhẹ, kết hợp tiểu cảnh Tháp Phước Duyên Chùa Thiên Mụ &amp; linh vật Dê trắng ngà bên trong hộp sơn mài.
           </p>
         </div>
       </div>
 
-      <div class="viewer-wrap">
-        <!--
-          Mô hình 3D chạy sẵn sử dụng link GLB mẫu chính thức của Google (modelviewer.dev).
-          Khi có file .glb hộp bánh thật, chỉ cần thay đường dẫn trong mảng HUE_BOXES bên dưới.
-        -->
+      <div class="viewer-wrap" id="viewer-wrap">
+        <div class="tap-hint" id="tap-hint">Chạm vào hộp để mở 110° • Kéo để xoay 360°</div>
+        <div id="three-stage"></div>
+
+        <!-- 1 điểm chạm thông tin (Hotspot) giới thiệu di sản Huế bám theo mô hình 3D -->
+        <div class="hotspot-layer">
+          <div class="hotspot-anchor" id="hotspot-anchor">
+            <button
+              type="button"
+              class="hotspot-btn"
+              id="heritage-hotspot"
+              aria-label="Điểm chạm thông tin di sản Huế">
+              <div class="hotspot-card" id="hotspot-card">
+                <span class="hotspot-card-tag">✦ Điểm chạm Di sản Cố Đô</span>
+                <h3 id="hotspot-title">Chùa Thiên Mụ &amp; Làng Gừng Tuần</h3>
+                <p id="hotspot-body">
+                  Từ thế kỷ XIX, gừng trồng ở vùng đất phù sa ngã ba Tuần nổi tiếng ít xơ, thơm cay thanh tao, thường được chọn dâng tiến vào Nội thành Huế.
+                </p>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Model-viewer ẩn dùng để xuất GLB động từ Three.js khi người dùng bấm xem AR trên điện thoại -->
         <model-viewer
-          id="hue-model-viewer"
-          src="https://modelviewer.dev/shared-assets/models/RobotExpressive.glb"
-          animation-name="Wave"
-          autoplay
+          id="ar-bridge-viewer"
           ar
           ar-modes="webxr scene-viewer quick-look"
           ar-scale="auto"
-          camera-controls
-          touch-action="pan-y"
-          shadow-intensity="1.2"
-          tone-mapping="aces"
-          exposure="1.05"
-          environment-image="neutral"
-          alt="Mô hình 3D tương tác giới thiệu bộ 4 món bánh mứt Huế">
-
-          <!-- Slot AR chuẩn của model-viewer để hỗ trợ tối đa trên mọi trình duyệt di động -->
-          <button slot="ar-button" id="ar-slot-fallback" tabindex="-1" aria-hidden="true"></button>
-
-          <!-- 1 điểm chạm thông tin (Hotspot) giới thiệu di sản Huế -->
-          <button
-            class="hotspot-btn"
-            id="heritage-hotspot"
-            slot="hotspot-heritage"
-            data-position="0m 1.3m 0.3m"
-            data-normal="0m 0.3m 1m"
-            aria-label="Điểm chạm thông tin di sản Huế">
-            <div class="hotspot-card" id="hotspot-card">
-              <span class="hotspot-card-tag">✦ Điểm chạm Di sản Cố Đô</span>
-              <h3 id="hotspot-title">Làng Gừng Tuần &amp; Nét Ẩm Thực Hoàng Gia</h3>
-              <p id="hotspot-body">
-                Từ thế kỷ XIX, gừng trồng ở vùng đất phù sa ngã ba Tuần nổi tiếng ít xơ, thơm cay thanh tao, thường được chọn dâng tiến vào Nội thành Huế.
-              </p>
-            </div>
-          </button>
+          alt="Hộp bánh mứt Huế 3D Pop-up">
         </model-viewer>
 
         <div class="ar-notice" id="ar-notice" role="status" aria-live="polite"></div>
@@ -587,8 +640,9 @@
 
         <button type="button" class="btn-secondary-anim" id="btn-toggle-anim">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <rect x="6" y="4" width="4" height="16" rx="1"/>
-            <rect x="14" y="4" width="4" height="16" rx="1"/>
+            <path d="M3 7l9-4 9 4-9 4-9-4z"/>
+            <path d="M3 12l9 4 9-4"/>
+            <path d="M3 17l9 4 9-4"/>
           </svg>
           Mở / Đóng nắp Pop-up
         </button>
@@ -602,28 +656,28 @@
         <button type="button" class="box-btn active" data-index="0">
           <div class="box-btn-head">
             <span class="box-num">Hộp 01</span>
-            <span class="box-swatch" style="background: #d97706;"></span>
+            <span class="box-swatch" style="background: #b91c1c;"></span>
           </div>
           <span class="box-name">Mứt Gừng Tuần</span>
-          <span class="box-origin">Ấm nồng vị gừng đất Tuần bên dòng Hương</span>
+          <span class="box-origin">Tiểu cảnh Chùa Thiên Mụ &amp; dòng Hương</span>
         </button>
 
         <button type="button" class="box-btn" data-index="1">
           <div class="box-btn-head">
             <span class="box-num">Hộp 02</span>
-            <span class="box-swatch" style="background: #b91c1c;"></span>
+            <span class="box-swatch" style="background: #d97706;"></span>
           </div>
           <span class="box-name">Bánh In Ngũ Sắc</span>
-          <span class="box-origin">Phúc - Lộc - Thọ ngũ hành cung đình</span>
+          <span class="box-origin">Tiểu cảnh Cổng Ngọ Môn &amp; Lầu Ngũ Phụng</span>
         </button>
 
         <button type="button" class="box-btn" data-index="2">
           <div class="box-btn-head">
             <span class="box-num">Hộp 03</span>
-            <span class="box-swatch" style="background: #ca8a04;"></span>
+            <span class="box-swatch" style="background: #9333ea;"></span>
           </div>
           <span class="box-name">Mè Xửng Huế</span>
-          <span class="box-origin">Dẻo thơm mạch nha, đậu phộng &amp; mè rang</span>
+          <span class="box-origin">Tiểu cảnh Nhã nhạc Cung đình Huế</span>
         </button>
 
         <button type="button" class="box-btn" data-index="3">
@@ -632,60 +686,78 @@
             <span class="box-swatch" style="background: #0f766e;"></span>
           </div>
           <span class="box-name">Mứt Sen Tịnh Tâm</span>
-          <span class="box-origin">Hạt sen trắng hồ Tịnh Tâm thanh khiết</span>
+          <span class="box-origin">Tiểu cảnh Hồ Tịnh Tâm &amp; Đài Sen vàng</span>
         </button>
       </div>
     </section>
   </main>
 
   <footer>
-    Mẹo: Xoay 360° hoặc chụm ngón tay để thu phóng mô hình • Chạm vào chấm vàng trên mô hình để ẩn/hiện thẻ Di sản Huế • Mở trên điện thoại (Android/iOS) để dùng AR camera sau.
+    Mẹo: Chạm/Click trực tiếp vào hộp quà để bật mở nắp 110° • Kéo chuột/ngón tay để xoay 360° • Cuộn hoặc chụm ngón tay để phóng to ngắm kiến trúc Huế &amp; linh vật Dê.
   </footer>
 
   <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+
     const HUE_BOXES = [
       {
-        badge: "Hộp Quà 01 / 04 • Ngự Phẩm Kinh Kỳ",
+        id: "thien-mu",
+        badge: "Hộp Quà 01 / 04 • Chùa Thiên Mụ",
         title: "Mứt Gừng Tuần",
-        desc: "Gừng Tuần trồng bên bờ sông Hương ấm nồng dịu nhẹ, sên đường cát trắng tạo nên thức mứt dẻo thơm tiến Vua mỗi độ xuân về.",
-        src: "https://modelviewer.dev/shared-assets/models/RobotExpressive.glb",
-        animationName: "Wave",
-        hotspotTitle: "Làng Gừng Tuần & Nét Ẩm Thực Hoàng Gia",
-        hotspotBody: "Từ thế kỷ XIX, gừng trồng ở vùng đất phù sa ngã ba Tuần nổi tiếng ít xơ, thơm cay thanh tao, thường được chọn dâng tiến vào Nội thành Huế."
+        subtitleLid: "Mứt Gừng Tuần • Chùa Thiên Mụ",
+        desc: "Gừng Tuần trồng bên bờ sông Hương ấm nồng dịu nhẹ, kết hợp tiểu cảnh Tháp Phước Duyên Chùa Thiên Mụ & linh vật Dê trắng ngà bên trong hộp sơn mài.",
+        lacquerHex: 0x6b0f1c,
+        innerPaperHex: 0xf5e8ca,
+        accentHex: 0xd97706,
+        hotspotTitle: "Chùa Thiên Mụ & Làng Gừng Tuần",
+        hotspotBody: "Tháp Phước Duyên 7 tầng bên dòng sông Hương là biểu tượng linh thiêng của đất Huế, hòa quyện cùng vị gừng Tuần ấm áp tiến Vua."
       },
       {
-        badge: "Hộp Quà 02 / 04 • Lễ Vật Cung Đình",
+        id: "ngo-mon",
+        badge: "Hộp Quà 02 / 04 • Cổng Ngọ Môn",
         title: "Bánh In Ngũ Sắc",
-        desc: "Bánh in bột đậu xanh, bột nếp bọc giấy ngũ sắc tượng trưng ngũ hành, chạm nổi chữ Thọ tinh xảo trong nghi lễ truyền thống Huế.",
-        src: "https://modelviewer.dev/shared-assets/models/Horse.glb",
-        animationName: "horse_A_",
-        hotspotTitle: "Nghệ Thuật Khuôn Chạm & Ngũ Sắc Cố Đô",
-        hotspotBody: "Năm sắc giấy bọc Kim - Mộc - Thủy - Hỏa - Thổ phản ánh triết lý hài hòa âm dương, là lễ phẩm không thể thiếu trên bàn thờ gia tiên xứ Huế."
+        subtitleLid: "Bánh In Ngũ Sắc • Cổng Ngọ Môn",
+        desc: "Bánh in bột đậu xanh, bột nếp bọc giấy ngũ sắc tượng trưng ngũ hành, mở nắp hiện ra Cổng Ngọ Môn - Lầu Ngũ Phụng uy nghi cùng linh vật Dê trắng ngà.",
+        lacquerHex: 0x7a1220,
+        innerPaperHex: 0xf7ecd2,
+        accentHex: 0xc81e1e,
+        hotspotTitle: "Cổng Ngọ Môn & Lễ Vật Ngũ Sắc",
+        hotspotBody: "Ngọ Môn là cổng chính phía Nam Hoàng thành Huế với Lầu Ngũ Phụng mái vàng, gắn liền với nghệ thuật làm bánh in ngũ hành cung đình."
       },
       {
-        badge: "Hộp Quà 03 / 04 • Quà Quê Kinh Đô",
+        id: "nha-nhac",
+        badge: "Hộp Quà 03 / 04 • Nhã Nhạc Cung Đình",
         title: "Mè Xửng Huế",
-        desc: "Sự hòa quyện giữa mạch nha dẻo ngọt, đậu phộng giòn bùi và mè rang vàng óng, đậm chất tinh tế bên chén trà sen thanh nhã.",
-        src: "https://modelviewer.dev/shared-assets/models/soldier.glb",
-        animationName: "Walk",
-        hotspotTitle: "Hương Vị Trăm Năm Phố Cổ Bao Vinh",
-        hotspotBody: "Mè xửng ra đời từ sự giao thoa văn hóa ẩm thực vùng đất Thuận Hóa, trở thành biểu tượng quà tặng mang hồn cốt dịu dàng của người Huế."
+        subtitleLid: "Mè Xửng Huế • Nhã Nhạc Cung Đình",
+        desc: "Mè xửng dẻo thơm mạch nha, đậu phộng & mè rang, tái hiện không gian Nhã nhạc cung đình với trống đại cổ, khánh vàng và linh vật Dê trắng ngà.",
+        lacquerHex: 0x570e1d,
+        innerPaperHex: 0xf4e3c1,
+        accentHex: 0xb45309,
+        hotspotTitle: "Nhã Nhạc Cung Đình & Hương Vị Bao Vinh",
+        hotspotBody: "Nhã nhạc cung đình Huế — Di sản văn hóa phi vật thể đại diện nhân loại, thường vang lên trong những buổi thưởng trà, nhâm nhi thanh mè xửng."
       },
       {
-        badge: "Hộp Quà 04 / 04 • Bát Trân Tiến Vua",
+        id: "tinh-tam",
+        badge: "Hộp Quà 04 / 04 • Hồ Tịnh Tâm",
         title: "Mứt Sen Tịnh Tâm",
-        desc: "Hạt sen trắng hồ Tịnh Tâm bở bùi, sên đường phèn giữ trọn vị ngọt thanh và hương thơm thuần khiết của chốn kinh kỳ.",
-        src: "https://modelviewer.dev/shared-assets/models/RobotExpressive.glb",
-        animationName: "Dance",
-        hotspotTitle: "Hồ Tịnh Tâm & Sen Trắng Kinh Thành",
-        hotspotBody: "Hồ Tịnh Tâm xưa là nơi ngự uyển triều Nguyễn; hạt sen nơi đây nổi tiếng trắng ngần, nấu mau bở, được xếp vào hàng ngự thiện tiến Vua."
+        subtitleLid: "Mứt Sen Tịnh Tâm • Hồ Tịnh Tâm",
+        desc: "Hạt sen trắng hồ Tịnh Tâm bở bùi sên đường phèn thanh khiết, cùng tiểu cảnh hồ sen ngọc bích, đài sen nở rộ và linh vật Dê trắng ngà.",
+        lacquerHex: 0x5f1023,
+        innerPaperHex: 0xeef5ec,
+        accentHex: 0x0f766e,
+        hotspotTitle: "Hồ Tịnh Tâm & Bát Trân Tiến Vua",
+        hotspotBody: "Hồ Tịnh Tâm xưa là ngự uyển triều Nguyễn; hạt sen trắng nơi đây nổi tiếng thanh khiết, được chế biến thành thức mứt quý tiến Vua."
       }
     ];
 
-    const modelViewer = document.getElementById("hue-model-viewer");
+    // DOM references
+    const stageEl = document.getElementById("three-stage");
     const boxBadge = document.getElementById("box-badge");
     const boxTitle = document.getElementById("box-title");
     const boxDesc = document.getElementById("box-desc");
+    const hotspotAnchor = document.getElementById("hotspot-anchor");
     const hotspotBtn = document.getElementById("heritage-hotspot");
     const hotspotCard = document.getElementById("hotspot-card");
     const hotspotTitle = document.getElementById("hotspot-title");
@@ -695,11 +767,11 @@
     const statusDot = document.getElementById("anim-status-dot");
     const statusText = document.getElementById("anim-status-text");
     const arNotice = document.getElementById("ar-notice");
+    const tapHint = document.getElementById("tap-hint");
     const boxButtons = document.querySelectorAll(".box-btn");
+    const arBridgeViewer = document.getElementById("ar-bridge-viewer");
 
-    let isAnimating = true;
     let noticeTimer = null;
-
     function showNotice(message) {
       arNotice.textContent = message;
       arNotice.classList.add("show");
@@ -709,89 +781,830 @@
       }, 4200);
     }
 
-    function syncAnimationUI(playing) {
-      isAnimating = playing;
-      if (playing) {
-        statusDot.classList.remove("paused");
-        statusText.textContent = "Animation đang chạy";
-        btnToggleAnim.classList.remove("is-paused");
+    // --- Khởi tạo cảnh Three.js ---
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(
+      40,
+      stageEl.clientWidth / stageEl.clientHeight,
+      0.1,
+      100
+    );
+    camera.position.set(3.2, 2.75, 4.35);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(stageEl.clientWidth, stageEl.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    stageEl.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.065;
+    controls.target.set(0, 0.45, 0);
+    controls.minDistance = 2.6;
+    controls.maxDistance = 8.5;
+    controls.maxPolarAngle = Math.PI * 0.48;
+    controls.minPolarAngle = 0.15;
+
+    // Hệ thống ánh sáng ấm áp làm nổi bật sơn mài đỏ đô & vàng kim
+    const hemiLight = new THREE.HemisphereLight(0xfff8e8, 0x5c372e, 1.15);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff4db, 2.1);
+    keyLight.position.set(3.8, 6.2, 4.2);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 16;
+    const d = 3.2;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0008;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0xf6d379, 0.85);
+    rimLight.position.set(-4.0, 3.2, -3.5);
+    scene.add(rimLight);
+
+    const innerGlow = new THREE.PointLight(0xffe7a8, 0, 4.5);
+    innerGlow.position.set(0, 1.35, 0.2);
+    scene.add(innerGlow);
+
+    // Mặt bàn trưng bày nhận bóng đổ mềm
+    const floorShadowMat = new THREE.ShadowMaterial({ opacity: 0.22 });
+    const floorPlane = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), floorShadowMat);
+    floorPlane.rotation.x = -Math.PI / 2;
+    floorPlane.position.y = 0;
+    floorPlane.receiveShadow = true;
+    scene.add(floorPlane);
+
+    // --- Vật liệu dùng chung ---
+    const lacquerMat = new THREE.MeshPhysicalMaterial({
+      color: HUE_BOXES[0].lacquerHex,
+      roughness: 0.22,
+      metalness: 0.12,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.14
+    });
+
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xd9b343,
+      metalness: 0.86,
+      roughness: 0.24
+    });
+
+    const innerPaperMat = new THREE.MeshStandardMaterial({
+      color: HUE_BOXES[0].innerPaperHex,
+      roughness: 0.82,
+      metalness: 0.04
+    });
+
+    const ivoryMat = new THREE.MeshPhysicalMaterial({
+      color: 0xf7f1e3,
+      roughness: 0.34,
+      metalness: 0.03,
+      clearcoat: 0.35
+    });
+
+    const terracottaMat = new THREE.MeshStandardMaterial({
+      color: 0x9b2c2c,
+      roughness: 0.58,
+      metalness: 0.06
+    });
+
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: 0xdccab0,
+      roughness: 0.72,
+      metalness: 0.04
+    });
+
+    const roofGoldMat = new THREE.MeshStandardMaterial({
+      color: 0xc9962b,
+      roughness: 0.32,
+      metalness: 0.55
+    });
+
+    const jadeMat = new THREE.MeshStandardMaterial({
+      color: 0x168075,
+      roughness: 0.42,
+      metalness: 0.08
+    });
+
+    const lotusPinkMat = new THREE.MeshStandardMaterial({
+      color: 0xe47995,
+      roughness: 0.45,
+      metalness: 0.05
+    });
+
+    // --- Tạo CanvasTexture cho mặt trên nắp hộp ("BÁNH MỨT HUẾ") ---
+    const lidCanvas = document.createElement("canvas");
+    lidCanvas.width = 1024;
+    lidCanvas.height = 680;
+    const lidCtx = lidCanvas.getContext("2d");
+    const lidTopTexture = new THREE.CanvasTexture(lidCanvas);
+    lidTopTexture.colorSpace = THREE.SRGBColorSpace;
+    lidTopTexture.anisotropy = 8;
+
+    const lidTopMat = new THREE.MeshPhysicalMaterial({
+      map: lidTopTexture,
+      roughness: 0.22,
+      metalness: 0.14,
+      clearcoat: 0.9
+    });
+
+    function paintLidTexture(boxInfo) {
+      const w = lidCanvas.width;
+      const h = lidCanvas.height;
+      const hexStr = "#" + boxInfo.lacquerHex.toString(16).padStart(6, "0");
+
+      // Nền sơn mài đỏ đô chuyển sắc
+      const grad = lidCtx.createRadialGradient(w * 0.5, h * 0.46, 40, w * 0.5, h * 0.5, w * 0.65);
+      grad.addColorStop(0, "#871728");
+      grad.addColorStop(0.6, hexStr);
+      grad.addColorStop(1, "#32070e");
+      lidCtx.fillStyle = grad;
+      lidCtx.fillRect(0, 0, w, h);
+
+      // Khung viền kép vàng kim
+      lidCtx.strokeStyle = "#e6c35c";
+      lidCtx.lineWidth = 10;
+      lidCtx.strokeRect(28, 28, w - 56, h - 56);
+
+      lidCtx.strokeStyle = "rgba(244, 214, 117, 0.55)";
+      lidCtx.lineWidth = 3;
+      lidCtx.strokeRect(46, 46, w - 92, h - 92);
+
+      // Họa tiết góc cung đình cách điệu
+      const corners = [
+        [62, 62, 1, 1],
+        [w - 62, 62, -1, 1],
+        [62, h - 62, 1, -1],
+        [w - 62, h - 62, -1, -1]
+      ];
+      lidCtx.strokeStyle = "#e8c866";
+      lidCtx.lineWidth = 4;
+      corners.forEach(([cx, cy, sx, sy]) => {
+        lidCtx.beginPath();
+        lidCtx.moveTo(cx, cy + 44 * sy);
+        lidCtx.lineTo(cx, cy);
+        lidCtx.lineTo(cx + 44 * sx, cy);
+        lidCtx.stroke();
+
+        lidCtx.beginPath();
+        lidCtx.arc(cx + 18 * sx, cy + 18 * sy, 8, 0, Math.PI * 2);
+        lidCtx.stroke();
+      });
+
+      // Vòng tròn ấn triện phía trên chữ
+      lidCtx.strokeStyle = "rgba(244, 214, 117, 0.78)";
+      lidCtx.lineWidth = 3;
+      lidCtx.beginPath();
+      lidCtx.arc(w / 2, 148, 38, 0, Math.PI * 2);
+      lidCtx.stroke();
+
+      lidCtx.fillStyle = "#f4d675";
+      lidCtx.font = "700 22px 'Playfair Display', Georgia, serif";
+      lidCtx.textAlign = "center";
+      lidCtx.textBaseline = "middle";
+      lidCtx.fillText("CỐ ĐÔ", w / 2, 148);
+
+      // Dòng chữ chính "BÁNH MỨT HUẾ" màu vàng kim ánh nổi
+      const goldGrad = lidCtx.createLinearGradient(w * 0.2, 260, w * 0.8, 360);
+      goldGrad.addColorStop(0, "#d4a635");
+      goldGrad.addColorStop(0.5, "#fff0a8");
+      goldGrad.addColorStop(1, "#c89628");
+
+      lidCtx.shadowColor = "rgba(0, 0, 0, 0.45)";
+      lidCtx.shadowBlur = 12;
+      lidCtx.shadowOffsetY = 4;
+      lidCtx.fillStyle = goldGrad;
+      lidCtx.font = "700 84px 'Playfair Display', Georgia, serif";
+      lidCtx.fillText("BÁNH MỨT HUẾ", w / 2, 312);
+
+      // Đường kẻ trang trí giữa
+      lidCtx.shadowBlur = 0;
+      lidCtx.shadowOffsetY = 0;
+      lidCtx.strokeStyle = "#e6c35c";
+      lidCtx.lineWidth = 3;
+      lidCtx.beginPath();
+      lidCtx.moveTo(w * 0.28, 392);
+      lidCtx.lineTo(w * 0.72, 392);
+      lidCtx.stroke();
+
+      // Tên đặc sản & tiểu cảnh tương ứng
+      lidCtx.fillStyle = "#fbf0cf";
+      lidCtx.font = "600 34px 'Be Vietnam Pro', sans-serif";
+      lidCtx.fillText(boxInfo.subtitleLid, w / 2, 462);
+
+      lidCtx.fillStyle = "rgba(244, 214, 117, 0.85)";
+      lidCtx.font = "500 21px 'Be Vietnam Pro', sans-serif";
+      lidCtx.fillText("TINH HOA ẨM THỰC TIẾN VUA", w / 2, 545);
+
+      lidTopTexture.needsUpdate = true;
+    }
+
+    // --- Dựng cấu trúc Hộp chữ nhật nằm ngang ---
+    const boxRootGroup = new THREE.Group();
+    scene.add(boxRootGroup);
+
+    const BOX_W = 3.4;
+    const BOX_D = 2.3;
+    const BASE_H = 0.58;
+    const WALL_T = 0.11;
+
+    // 1) Đáy & 4 thành hộp dưới
+    const baseGroup = new THREE.Group();
+    boxRootGroup.add(baseGroup);
+
+    const bottomPlate = new THREE.Mesh(new THREE.BoxGeometry(BOX_W, 0.1, BOX_D), lacquerMat);
+    bottomPlate.position.y = 0.05;
+    bottomPlate.castShadow = true;
+    bottomPlate.receiveShadow = true;
+    baseGroup.add(bottomPlate);
+
+    const innerFloor = new THREE.Mesh(
+      new THREE.BoxGeometry(BOX_W - WALL_T * 2, 0.03, BOX_D - WALL_T * 2),
+      innerPaperMat
+    );
+    innerFloor.position.y = 0.115;
+    innerFloor.receiveShadow = true;
+    baseGroup.add(innerFloor);
+
+    // 4 thành hộp rỗng ở giữa
+    const frontWall = new THREE.Mesh(new THREE.BoxGeometry(BOX_W, BASE_H, WALL_T), lacquerMat);
+    frontWall.position.set(0, BASE_H / 2, BOX_D / 2 - WALL_T / 2);
+    frontWall.castShadow = true;
+    frontWall.receiveShadow = true;
+    baseGroup.add(frontWall);
+
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(BOX_W, BASE_H, WALL_T), lacquerMat);
+    backWall.position.set(0, BASE_H / 2, -BOX_D / 2 + WALL_T / 2);
+    backWall.castShadow = true;
+    backWall.receiveShadow = true;
+    baseGroup.add(backWall);
+
+    const leftWall = new THREE.Mesh(
+      new THREE.BoxGeometry(WALL_T, BASE_H, BOX_D - WALL_T * 2),
+      lacquerMat
+    );
+    leftWall.position.set(-BOX_W / 2 + WALL_T / 2, BASE_H / 2, 0);
+    leftWall.castShadow = true;
+    leftWall.receiveShadow = true;
+    baseGroup.add(leftWall);
+
+    const rightWall = new THREE.Mesh(
+      new THREE.BoxGeometry(WALL_T, BASE_H, BOX_D - WALL_T * 2),
+      lacquerMat
+    );
+    rightWall.position.set(BOX_W / 2 - WALL_T / 2, BASE_H / 2, 0);
+    rightWall.castShadow = true;
+    rightWall.receiveShadow = true;
+    baseGroup.add(rightWall);
+
+    // Viền vàng kim quanh mép hộp dưới
+    function addGoldRim(parent, w, d, yPos, thickness = 0.032) {
+      const f = new THREE.Mesh(new THREE.BoxGeometry(w + thickness, thickness, thickness), goldMat);
+      f.position.set(0, yPos, d / 2);
+      const b = f.clone();
+      b.position.set(0, yPos, -d / 2);
+      const l = new THREE.Mesh(new THREE.BoxGeometry(thickness, thickness, d + thickness), goldMat);
+      l.position.set(-w / 2, yPos, 0);
+      const r = l.clone();
+      r.position.set(w / 2, yPos, 0);
+      parent.add(f, b, l, r);
+    }
+
+    addGoldRim(baseGroup, BOX_W + 0.01, BOX_D + 0.01, BASE_H - 0.015, 0.034);
+    addGoldRim(baseGroup, BOX_W + 0.01, BOX_D + 0.01, 0.025, 0.03);
+
+    // 2) Nắp hộp có bản lề ở cạnh sau (để bật mở góc 110 độ)
+    const lidPivot = new THREE.Group();
+    lidPivot.position.set(0, BASE_H, -BOX_D / 2);
+    boxRootGroup.add(lidPivot);
+
+    const LID_W = BOX_W + 0.08;
+    const LID_D = BOX_D + 0.08;
+    const LID_H = 0.14;
+
+    const lidMaterials = [
+      lacquerMat, // +X
+      lacquerMat, // -X
+      lidTopMat,  // +Y (mặt trên có chữ "BÁNH MỨT HUẾ")
+      innerPaperMat, // -Y (mặt trong nắp)
+      lacquerMat, // +Z
+      lacquerMat  // -Z
+    ];
+
+    const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(LID_W, LID_H, LID_D), lidMaterials);
+    lidMesh.position.set(0, LID_H / 2, LID_D / 2 - 0.04);
+    lidMesh.castShadow = true;
+    lidMesh.receiveShadow = true;
+    lidPivot.add(lidMesh);
+
+    // Viền vàng kim bọc quanh nắp hộp
+    const lidRimGroup = new THREE.Group();
+    lidRimGroup.position.set(0, 0, LID_D / 2 - 0.04);
+    addGoldRim(lidRimGroup, LID_W + 0.01, LID_D + 0.01, LID_H - 0.01, 0.034);
+    addGoldRim(lidRimGroup, LID_W + 0.01, LID_D + 0.01, 0.01, 0.028);
+    lidPivot.add(lidRimGroup);
+
+    // Chốt khóa vàng kim mặt trước nắp hộp
+    const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.06), goldMat);
+    clasp.position.set(0, 0.04, LID_D - 0.02);
+    lidPivot.add(clasp);
+
+    // --- Dựng bối cảnh Pop-up bên trong hộp ---
+    const popupRoot = new THREE.Group();
+    popupRoot.position.set(0, 0.13, 0);
+    boxRootGroup.add(popupRoot);
+
+    const animatedLayers = [];
+    const bobbingTargets = [];
+
+    function registerPopupLayer(group, pivotZ, delayWeight = 0, foldAngle = Math.PI / 2) {
+      const wrapper = new THREE.Group();
+      wrapper.position.set(0, 0, pivotZ);
+      group.position.z -= pivotZ;
+      wrapper.add(group);
+      popupRoot.add(wrapper);
+      animatedLayers.push({ wrapper, delayWeight, foldAngle });
+      return wrapper;
+    }
+
+    // Helper tạo linh vật Dê nhỏ màu trắng ngà
+    function createWhiteGoatMascot() {
+      const goat = new THREE.Group();
+
+      // Thân dê
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.22, 8, 16), ivoryMat);
+      body.rotation.z = Math.PI / 2;
+      body.position.set(0, 0.26, 0);
+      body.castShadow = true;
+      goat.add(body);
+
+      // Lông cổ mịn
+      const ruff = new THREE.Mesh(new THREE.SphereGeometry(0.145, 14, 12), ivoryMat);
+      ruff.position.set(0.12, 0.31, 0);
+      ruff.scale.set(0.9, 1.05, 0.95);
+      goat.add(ruff);
+
+      // Vòng cổ đỏ đô viền vàng cung đình
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.018, 8, 20), terracottaMat);
+      collar.position.set(0.15, 0.33, 0);
+      collar.rotation.set(0, Math.PI / 2, 0.35);
+      goat.add(collar);
+
+      const bell = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), goldMat);
+      bell.position.set(0.24, 0.25, 0);
+      goat.add(bell);
+
+      // 4 chân + móng vàng sẫm
+      const legCoords = [
+        [0.11, 0.08],
+        [0.11, -0.08],
+        [-0.12, 0.08],
+        [-0.12, -0.08]
+      ];
+      legCoords.forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.025, 0.2, 10), ivoryMat);
+        leg.position.set(lx, 0.11, lz);
+        leg.castShadow = true;
+        goat.add(leg);
+
+        const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.03, 0.04, 10), roofGoldMat);
+        hoof.position.set(lx, 0.02, lz);
+        goat.add(hoof);
+      });
+
+      // Đầu dê
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0.2, 0.43, 0);
+      goat.add(headGroup);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 14), ivoryMat);
+      head.scale.set(1.15, 0.95, 0.9);
+      head.castShadow = true;
+      headGroup.add(head);
+
+      const snout = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 12), ivoryMat);
+      snout.position.set(0.11, -0.03, 0);
+      snout.scale.set(1.1, 0.85, 0.85);
+      headGroup.add(snout);
+
+      // Chòm râu dê nhỏ
+      const beard = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.085, 10), ivoryMat);
+      beard.position.set(0.11, -0.1, 0);
+      beard.rotation.x = Math.PI;
+      headGroup.add(beard);
+
+      // Mắt đen long lanh
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x201518, roughness: 0.2 });
+      [-0.068, 0.068].forEach((ez) => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 10), eyeMat);
+        eye.position.set(0.09, 0.025, ez);
+        headGroup.add(eye);
+      });
+
+      // Tai hai bên
+      [-0.1, 0.1].forEach((ez, i) => {
+        const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.06, 6, 8), ivoryMat);
+        ear.position.set(-0.01, 0.03, ez);
+        ear.rotation.x = (i === 0 ? -1 : 1) * 0.95;
+        ear.rotation.z = 0.3;
+        headGroup.add(ear);
+      });
+
+      // Cặp sừng cong màu vàng ngà
+      const hornMat = new THREE.MeshStandardMaterial({ color: 0xe6cf9c, roughness: 0.4 });
+      [-0.048, 0.048].forEach((hz, i) => {
+        const horn = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.018, 8, 16, Math.PI * 0.85), hornMat);
+        horn.position.set(-0.02, 0.1, hz);
+        horn.rotation.y = (i === 0 ? -1 : 1) * 0.25;
+        horn.rotation.z = 0.6;
+        headGroup.add(horn);
+      });
+
+      // Đuôi nhỏ vểnh
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.09, 8), ivoryMat);
+      tail.position.set(-0.22, 0.34, 0);
+      tail.rotation.z = 0.7;
+      goat.add(tail);
+
+      // Xoay hướng linh vật Dê nhìn chéo duyên dáng về phía người xem
+      goat.rotation.y = -Math.PI * 0.28;
+      return goat;
+    }
+
+    // Helper dựng Tháp Phước Duyên (Chùa Thiên Mụ)
+    function createThienMuTower() {
+      const tower = new THREE.Group();
+      const basePedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.14, 8), stoneMat);
+      basePedestal.position.y = 0.07;
+      basePedestal.castShadow = true;
+      tower.add(basePedestal);
+
+      const tiers = 6;
+      let yCursor = 0.14;
+      for (let i = 0; i < tiers; i++) {
+        const tScale = 1 - i * 0.125;
+        const bodyH = 0.15;
+        const body = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.24 * tScale, 0.25 * tScale, bodyH, 8),
+          terracottaMat
+        );
+        body.position.y = yCursor + bodyH / 2;
+        body.castShadow = true;
+        tower.add(body);
+
+        const eave = new THREE.Mesh(
+          new THREE.ConeGeometry(0.33 * tScale, 0.075, 8),
+          roofGoldMat
+        );
+        eave.position.y = yCursor + bodyH + 0.02;
+        eave.castShadow = true;
+        tower.add(eave);
+
+        yCursor += bodyH + 0.035;
+      }
+
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.22, 8), goldMat);
+      spire.position.y = yCursor + 0.11;
+      tower.add(spire);
+      return tower;
+    }
+
+    // Helper dựng Cổng Ngọ Môn & Lầu Ngũ Phụng
+    function createNgoMonGate() {
+      const gate = new THREE.Group();
+
+      // Khối thành đá 3 cổng vòm cách điệu
+      const leftBastion = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.42, 0.28), stoneMat);
+      leftBastion.position.set(-0.62, 0.21, 0);
+      leftBastion.castShadow = true;
+      const rightBastion = leftBastion.clone();
+      rightBastion.position.set(0.62, 0.21, 0);
+
+      const midLeftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 0.28), stoneMat);
+      midLeftPillar.position.set(-0.18, 0.21, 0);
+      const midRightPillar = midLeftPillar.clone();
+      midRightPillar.position.set(0.18, 0.21, 0);
+
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.14, 0.3), stoneMat);
+      lintel.position.set(0, 0.47, 0);
+      lintel.castShadow = true;
+
+      // Cổng giữa sơn son thiếp vàng
+      const centerDoorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.06), terracottaMat);
+      centerDoorFrame.position.set(0, 0.13, -0.05);
+
+      gate.add(leftBastion, rightBastion, midLeftPillar, midRightPillar, lintel, centerDoorFrame);
+
+      // Lầu Ngũ Phụng bên trên
+      const pavilion = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.26, 0.22), terracottaMat);
+      pavilion.position.set(0, 0.67, 0);
+      pavilion.castShadow = true;
+      gate.add(pavilion);
+
+      const lowerRoof = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.18, 4), roofGoldMat);
+      lowerRoof.rotation.y = Math.PI / 4;
+      lowerRoof.scale.set(1.25, 1, 0.45);
+      lowerRoof.position.set(0, 0.85, 0);
+      gate.add(lowerRoof);
+
+      const upperPavilion = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.2, 0.18), terracottaMat);
+      upperPavilion.position.set(0, 0.98, 0);
+      gate.add(upperPavilion);
+
+      const upperRoof = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.2, 4), goldMat);
+      upperRoof.rotation.y = Math.PI / 4;
+      upperRoof.scale.set(1.25, 1, 0.48);
+      upperRoof.position.set(0, 1.16, 0);
+      upperRoof.castShadow = true;
+      gate.add(upperRoof);
+
+      return gate;
+    }
+
+    // Helper dựng Sân khấu Nhã Nhạc Cung Đình
+    function createNhaNhacStage() {
+      const stage = new THREE.Group();
+
+      const dais = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.14, 0.45), terracottaMat);
+      dais.position.set(0, 0.07, 0);
+      dais.castShadow = true;
+      stage.add(dais);
+
+      const goldStep = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.03, 0.49), goldMat);
+      goldStep.position.set(0, 0.14, 0);
+      stage.add(goldStep);
+
+      // Cặp cột lầu & mái đình Nhã nhạc
+      [-0.58, 0.58].forEach((px) => {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.72, 12), terracottaMat);
+        col.position.set(px, 0.5, -0.05);
+        col.castShadow = true;
+        stage.add(col);
+      });
+
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.1, 0.12), terracottaMat);
+      beam.position.set(0, 0.84, -0.05);
+      stage.add(beam);
+
+      const stageRoof = new THREE.Mesh(new THREE.ConeGeometry(1.0, 0.24, 4), roofGoldMat);
+      stageRoof.rotation.y = Math.PI / 4;
+      stageRoof.scale.set(1.25, 1, 0.42);
+      stageRoof.position.set(0, 1.0, -0.05);
+      stageRoof.castShadow = true;
+      stage.add(stageRoof);
+
+      // Trống Đại Cổ đặt trên giá
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.26, 20), terracottaMat);
+      drum.rotation.z = Math.PI / 2;
+      drum.position.set(-0.26, 0.38, 0.04);
+      drum.castShadow = true;
+      stage.add(drum);
+
+      const drumFace = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.27, 20), ivoryMat);
+      drumFace.rotation.z = Math.PI / 2;
+      drumFace.position.copy(drum.position);
+      stage.add(drumFace);
+
+      // Giá Khánh đá / Chuông vàng bên phải
+      const chimeStand = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.04), goldMat);
+      chimeStand.position.set(0.32, 0.36, 0.02);
+      stage.add(chimeStand);
+
+      return stage;
+    }
+
+    // Helper dựng Hồ Tịnh Tâm & Đài Sen Vàng
+    function createTinhTamLotus() {
+      const pond = new THREE.Group();
+
+      const waterDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.78, 0.06, 24), jadeMat);
+      waterDisc.position.set(0, 0.03, 0);
+      waterDisc.receiveShadow = true;
+      pond.add(waterDisc);
+
+      // Lá sen
+      [
+        [-0.36, 0.07, 0.16, 0.2],
+        [0.38, 0.07, -0.1, 0.18],
+        [0.12, 0.07, 0.34, 0.14]
+      ].forEach(([lx, ly, lz, r]) => {
+        const pad = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.02, 16), jadeMat);
+        pad.position.set(lx, ly, lz);
+        pond.add(pad);
+      });
+
+      // Đài sen nở rộ trung tâm
+      const lotusGroup = new THREE.Group();
+      lotusGroup.position.set(0, 0.14, -0.05);
+      pond.add(lotusGroup);
+
+      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.07, 0.12, 14), goldMat);
+      pod.position.y = 0.08;
+      lotusGroup.add(pod);
+
+      for (let i = 0; i < 8; i++) {
+        const angle = (i / 8) * Math.PI * 2;
+        const petal = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.32, 8), lotusPinkMat);
+        petal.position.set(Math.cos(angle) * 0.17, 0.1, Math.sin(angle) * 0.17);
+        petal.rotation.z = -Math.cos(angle) * 0.75;
+        petal.rotation.x = Math.sin(angle) * 0.75;
+        petal.castShadow = true;
+        lotusGroup.add(petal);
+      }
+
+      // Nhà Thủy Tạ nhỏ phía sau hồ
+      const pavilion = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.35, 0.24), terracottaMat);
+      pavilion.position.set(0, 0.22, -0.45);
+      pavilion.castShadow = true;
+      pond.add(pavilion);
+
+      const pavRoof = new THREE.Mesh(new THREE.ConeGeometry(0.56, 0.22, 4), roofGoldMat);
+      pavRoof.rotation.y = Math.PI / 4;
+      pavRoof.position.set(0, 0.49, -0.45);
+      pond.add(pavRoof);
+
+      return pond;
+    }
+
+    // Mảng mây / cây cảnh cách điệu hai bên lòng hộp
+    function createSideDecor() {
+      const decor = new THREE.Group();
+      [-1.08, 1.08].forEach((sx, idx) => {
+        const pine = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.44, 7), jadeMat);
+        pine.position.set(sx, 0.24, 0.1);
+        pine.castShadow = true;
+        decor.add(pine);
+
+        const cloud = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), goldMat);
+        cloud.scale.set(1.4, 0.7, 0.7);
+        cloud.position.set(sx * 0.85, 0.56 + idx * 0.06, -0.35);
+        decor.add(cloud);
+      });
+      return decor;
+    }
+
+    // Dựng 4 lớp pop-up có thể chuyển đổi theo 4 hộp bánh
+    const landmarkContainer = new THREE.Group();
+    const landmarks = {
+      "thien-mu": createThienMuTower(),
+      "ngo-mon": createNgoMonGate(),
+      "nha-nhac": createNhaNhacStage(),
+      "tinh-tam": createTinhTamLotus()
+    };
+
+    Object.entries(landmarks).forEach(([key, meshGroup]) => {
+      meshGroup.visible = key === "thien-mu";
+      landmarkContainer.add(meshGroup);
+    });
+    landmarkContainer.position.set(-0.22, 0, -0.25);
+
+    const sideDecorGroup = createSideDecor();
+    const goatMascot = createWhiteGoatMascot();
+    goatMascot.position.set(0.68, 0, 0.32);
+
+    // Đăng ký từng lớp vào cơ chế gập phẳng -> dựng đứng Pop-up (không xuyên thành hộp)
+    const landmarkPivot = registerPopupLayer(landmarkContainer, -0.25, 0.0, Math.PI / 2);
+    const decorPivot = registerPopupLayer(sideDecorGroup, -0.1, 0.08, Math.PI / 2);
+    const goatPivot = registerPopupLayer(goatMascot, 0.32, 0.16, -Math.PI / 2);
+
+    bobbingTargets.push(
+      { obj: landmarkContainer, baseY: 0, amp: 0.025, speed: 1.9, phase: 0 },
+      { obj: goatMascot, baseY: 0, amp: 0.038, speed: 2.6, phase: 1.1 },
+      { obj: sideDecorGroup, baseY: 0, amp: 0.018, speed: 1.6, phase: 2.2 }
+    );
+
+    // --- State đóng / mở nắp 110° ---
+    let isOpen = false;
+    let animProgress = 0; // 0 = đóng kín, 1 = mở 110° & pop-up dựng đứng
+    let currentBoxIndex = 0;
+
+    function easeOutBack(x) {
+      const c1 = 1.4;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+    }
+
+    function easeInOutCubic(x) {
+      return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+    }
+
+    function updateStatusUI() {
+      if (isOpen) {
+        statusDot.classList.add("open");
+        statusText.textContent = "Nắp hộp đã mở 110° • Pop-up đang chuyển động";
+        btnToggleAnim.classList.add("is-open");
+        tapHint.textContent = "Chạm vào hộp lần nữa để đóng • Kéo để xoay 360°";
       } else {
-        statusDot.classList.add("paused");
-        statusText.textContent = "Animation đang tạm dừng";
-        btnToggleAnim.classList.add("is-paused");
+        statusDot.classList.remove("open");
+        statusText.textContent = "Nắp hộp đang đóng kín";
+        btnToggleAnim.classList.remove("is-open");
+        tapHint.textContent = "Chạm vào hộp để mở 110° • Kéo để xoay 360°";
       }
     }
 
-    // Tự động căn chỉnh vị trí Hotspot theo kích thước thật của từng file GLB
-    function placeHotspotOnModel() {
-      try {
-        const center = modelViewer.getBoundingBoxCenter();
-        const size = modelViewer.getDimensions();
-        const posX = center.x.toFixed(3);
-        const posY = (center.y + size.y * 0.22).toFixed(3);
-        const posZ = (center.z + size.z * 0.24).toFixed(3);
-
-        modelViewer.updateHotspot({
-          name: "hotspot-heritage",
-          position: `${posX}m ${posY}m ${posZ}m`,
-          normal: "0m 0.35m 1m"
-        });
-      } catch (err) {
-        // Bỏ qua nếu mô hình chưa sẵn sàng kích thước
-      }
+    function toggleBoxOpen(forceState = null) {
+      isOpen = forceState !== null ? forceState : !isOpen;
+      updateStatusUI();
     }
 
-    modelViewer.addEventListener("load", () => {
-      placeHotspotOnModel();
-      const animations = modelViewer.availableAnimations || [];
-      if (animations.length > 0 && isAnimating) {
-        modelViewer.play();
+    function applyPopupTransform(progress) {
+      // 1) Nắp hộp mở mượt từ 0 đến -110 độ
+      const lidEase = isOpen ? easeInOutCubic(progress) : easeInOutCubic(progress);
+      lidPivot.rotation.x = -THREE.MathUtils.degToRad(110) * lidEase;
+
+      // Đèn hắt ấm bên trong hộp sáng dần khi mở nắp
+      innerGlow.intensity = lidEase * 1.45;
+
+      // 2) Các khối Pop-up bên trong từ từ bật lên sau khi nắp bắt đầu hé mở
+      animatedLayers.forEach(({ wrapper, delayWeight, foldAngle }) => {
+        const start = 0.12 + delayWeight;
+        const localT = THREE.MathUtils.clamp((progress - start) / (1 - start), 0, 1);
+        const popEase = isOpen ? easeOutBack(localT) : easeInOutCubic(localT);
+
+        // Khi localT = 0: nằm gập phẳng hoàn toàn trong lòng hộp dưới nắp đóng kín
+        wrapper.rotation.x = THREE.MathUtils.lerp(foldAngle, 0, popEase);
+        const yScale = THREE.MathUtils.clamp(0.03 + localT * 0.97, 0.03, 1.12);
+        wrapper.scale.set(1, yScale, 1);
+      });
+    }
+
+    // Khởi tạo trạng thái ban đầu: Nắp đóng kín, pop-up nằm gập phẳng bên trong
+    paintLidTexture(HUE_BOXES[0]);
+    applyPopupTransform(0);
+    updateStatusUI();
+
+    // --- Tương tác Chạm / Click vào hộp (không nhầm với kéo xoay 360°) ---
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    let pointerDownPos = null;
+
+    function updatePointerNDC(ev) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNDC.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNDC.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    renderer.domElement.addEventListener("pointerdown", (ev) => {
+      pointerDownPos = { x: ev.clientX, y: ev.clientY };
+      stageEl.classList.add("is-dragging");
+    });
+
+    renderer.domElement.addEventListener("pointermove", (ev) => {
+      updatePointerNDC(ev);
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hits = raycaster.intersectObject(boxRootGroup, true);
+      stageEl.classList.toggle("is-hovering-box", hits.length > 0);
+    });
+
+    renderer.domElement.addEventListener("pointerup", (ev) => {
+      stageEl.classList.remove("is-dragging");
+      if (!pointerDownPos) return;
+
+      const dist = Math.hypot(ev.clientX - pointerDownPos.x, ev.clientY - pointerDownPos.y);
+      pointerDownPos = null;
+
+      // Nếu di chuyển < 6px mới tính là chạm/click (không phải đang kéo xoay 360 độ)
+      if (dist < 6) {
+        updatePointerNDC(ev);
+        raycaster.setFromCamera(pointerNDC, camera);
+        const hits = raycaster.intersectObject(boxRootGroup, true);
+        if (hits.length > 0) {
+          toggleBoxOpen();
+        }
       }
+    });
+
+    renderer.domElement.addEventListener("pointercancel", () => {
+      stageEl.classList.remove("is-dragging");
+      pointerDownPos = null;
+    });
+
+    // Nút bấm 'Mở / Đóng nắp Pop-up'
+    btnToggleAnim.addEventListener("click", () => {
+      toggleBoxOpen();
     });
 
     // Chạm vào hotspot để ẩn/hiện thẻ thông tin Di sản Huế
     hotspotBtn.addEventListener("click", (ev) => {
-      // Nếu người dùng bấm vào bên trong card thì không tự đóng ngoài ý muốn
       if (ev.target.closest("#hotspot-card")) return;
       hotspotCard.classList.toggle("hidden");
     });
 
-    // Nút 'Mở / Đóng nắp Pop-up' để chạy/dừng animation
-    btnToggleAnim.addEventListener("click", () => {
-      const animations = modelViewer.availableAnimations || [];
-      if (animations.length === 0) {
-        showNotice("Mô hình hiện tại chưa có animation sẵn.");
-        return;
-      }
-
-      if (modelViewer.paused) {
-        modelViewer.play();
-        syncAnimationUI(true);
-        showNotice("Đã mở nắp Pop-up (đang chạy animation).");
-      } else {
-        modelViewer.pause();
-        syncAnimationUI(false);
-        showNotice("Đã đóng / tạm dừng animation Pop-up.");
-      }
-    });
-
-    // Nút 'Đặt hộp bánh ra đời thật (AR)' để bật camera sau trên điện thoại
-    btnAR.addEventListener("click", async () => {
-      if (modelViewer.canActivateAR) {
-        try {
-          await modelViewer.activateAR();
-        } catch (err) {
-          showNotice("Không thể khởi động AR trên trình duyệt này. Vui lòng thử lại trên Chrome Android hoặc Safari iOS.");
-        }
-      } else {
-        showNotice("Tính năng đặt hộp bánh AR bằng camera sau hoạt động trên điện thoại (Android Chrome / iOS Safari).");
-      }
-    });
-
-    // Chuyển đổi giữa 4 hộp bánh mứt Huế
+    // --- Chuyển đổi giữa 4 hộp bánh bên dưới ---
     function selectHueBox(index) {
       const item = HUE_BOXES[index];
       if (!item) return;
+      currentBoxIndex = index;
 
       boxBadge.textContent = item.badge;
       boxTitle.textContent = item.title;
@@ -800,31 +1613,136 @@
       hotspotBody.textContent = item.hotspotBody;
       hotspotCard.classList.remove("hidden");
 
-      modelViewer.animationName = item.animationName;
+      // Cập nhật màu sơn mài, giấy lót & mặt chữ trên nắp hộp
+      lacquerMat.color.setHex(item.lacquerHex);
+      innerPaperMat.color.setHex(item.innerPaperHex);
+      paintLidTexture(item);
 
-      if (modelViewer.src !== item.src) {
-        modelViewer.src = item.src;
-      } else {
-        placeHotspotOnModel();
-        if (isAnimating) {
-          modelViewer.play();
-        }
-      }
+      // Hiện đúng tiểu cảnh di sản Huế tương ứng
+      Object.entries(landmarks).forEach(([key, meshGroup]) => {
+        meshGroup.visible = key === item.id;
+      });
 
       boxButtons.forEach((btn, idx) => {
         btn.classList.toggle("active", idx === index);
       });
+
+      syncARBridgeModel();
     }
 
     boxButtons.forEach((btn) => {
       btn.addEventListener("click", () => {
-        const idx = Number(btn.dataset.index);
-        selectHueBox(idx);
+        selectHueBox(Number(btn.dataset.index));
       });
     });
 
-    // Khởi tạo trạng thái ban đầu
-    syncAnimationUI(true);
+    // --- Tích hợp nút 'Đặt hộp bánh ra đời thật (AR)' thông qua GLTFExporter + <model-viewer> ---
+    let currentBlobUrl = null;
+    let isARBridgeReady = false;
+    const gltfExporter = new GLTFExporter();
+
+    function syncARBridgeModel() {
+      isARBridgeReady = false;
+      gltfExporter.parse(
+        boxRootGroup,
+        (gltfBuffer) => {
+          if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
+          const blob = new Blob([gltfBuffer], { type: "model/gltf-binary" });
+          currentBlobUrl = URL.createObjectURL(blob);
+          arBridgeViewer.src = currentBlobUrl;
+          isARBridgeReady = true;
+        },
+        () => {
+          isARBridgeReady = false;
+        },
+        { binary: true, onlyVisible: true }
+      );
+    }
+
+    btnAR.addEventListener("click", async () => {
+      if (!arBridgeViewer.canActivateAR) {
+        showNotice("Tính năng đặt hộp bánh AR bằng camera sau hoạt động trên điện thoại (Chrome Android / Safari iOS). Hãy mở link này trên điện thoại để trải nghiệm!");
+        return;
+      }
+
+      if (!isARBridgeReady) {
+        showNotice("Đang đồng bộ mô hình 3D cho phiên AR, vui lòng bấm lại sau 1 giây...");
+        syncARBridgeModel();
+        return;
+      }
+
+      try {
+        await arBridgeViewer.activateAR();
+      } catch (err) {
+        showNotice("Không thể khởi động camera AR trên trình duyệt này.");
+      }
+    });
+
+    // --- Chiếu vị trí Hotspot 3D lên tọa độ 2D trên màn hình ---
+    const hotspotWorldVec = new THREE.Vector3();
+    function updateHotspotScreenPosition() {
+      // Gắn điểm chạm phía trên cụm tiểu cảnh khi mở hoặc ngay giữa nắp hộp khi đóng
+      const targetY = 0.72 + animProgress * 0.62;
+      hotspotWorldVec.set(-0.22, targetY, 0.08);
+      hotspotWorldVec.project(camera);
+
+      const width = stageEl.clientWidth;
+      const height = stageEl.clientHeight;
+      const x = (hotspotWorldVec.x * 0.5 + 0.5) * width;
+      const y = (-hotspotWorldVec.y * 0.5 + 0.5) * height;
+
+      hotspotAnchor.style.left = `${x.toFixed(1)}px`;
+      hotspotAnchor.style.top = `${y.toFixed(1)}px`;
+      hotspotAnchor.style.opacity = hotspotWorldVec.z < 1 ? "1" : "0";
+    }
+
+    // --- Vòng lặp hoạt ảnh 60fps ---
+    const clock = new THREE.Clock();
+    let wasAnimating = false;
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      const target = isOpen ? 1 : 0;
+      if (Math.abs(target - animProgress) > 0.001) {
+        wasAnimating = true;
+        const speed = isOpen ? 1.15 : 1.35;
+        animProgress += Math.sign(target - animProgress) * Math.min(Math.abs(target - animProgress), dt * speed);
+        applyPopupTransform(animProgress);
+      } else {
+        animProgress = target;
+        if (wasAnimating) {
+          wasAnimating = false;
+          syncARBridgeModel();
+        }
+      }
+
+      // Nhấp nhô chuyển động nhẹ nhàng cho các khối bối cảnh & linh vật Dê khi đã mở hộp
+      const bobStrength = THREE.MathUtils.clamp((animProgress - 0.75) / 0.25, 0, 1);
+      bobbingTargets.forEach((item) => {
+        item.obj.position.y = item.baseY + bobStrength * item.amp * Math.sin(elapsed * item.speed + item.phase);
+      });
+      if (bobStrength > 0) {
+        goatMascot.rotation.z = bobStrength * 0.045 * Math.sin(elapsed * 2.1);
+      } else {
+        goatMascot.rotation.z = 0;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+      updateHotspotScreenPosition();
+    }
+
+    window.addEventListener("resize", () => {
+      if (!stageEl.clientWidth || !stageEl.clientHeight) return;
+      camera.aspect = stageEl.clientWidth / stageEl.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(stageEl.clientWidth, stageEl.clientHeight);
+    });
+
+    syncARBridgeModel();
+    animate();
   </script>
 </body>
 </html>
